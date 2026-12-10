@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import { q, currentCommunity } from '../../lib/server';
 import { label, when } from '../../lib/format';
 import { Page, Section, Empty, Count, CommunityTabs, Tabs, dotClass } from '../../components/ui';
-import { ActionButton } from '../../components/ActionButton';
+import { ActionButton, pillClass } from '../../components/ActionButton';
 
 type Occupant = { stayId: string; presence: string; residentId?: string; name?: string; held?: boolean };
 type Bed = { id: string; label: string; status: string; version: number; certification: string; statusReason: string; room: string; roomKind: string; occupant: Occupant | null };
@@ -19,7 +19,7 @@ export default async function BedBoardPage({ searchParams }: { searchParams?: Pr
   const params = (await searchParams) ?? {};
   const { community, communities } = await currentCommunity(params.community);
   if (!community) return <Page title="Bed board"><Empty>No community is assigned to you yet. Load the operator setup from the dashboard home, or ask an administrator to assign you.</Empty></Page>;
-  const data = await q<{ bedBoard: Unit[]; censusSummary: Summary }>(`query Board($id: ID!) { bedBoard(communityId: $id) censusSummary(communityId: $id) }`, { id: community.id }).catch(() => null);
+  const data = await q<{ bedBoard: Unit[]; censusSummary: Summary; authenticatedItem: { role: { canAdmitDischarge: boolean } | null } | null }>(`query Board($id: ID!) { bedBoard(communityId: $id) censusSummary(communityId: $id) authenticatedItem { ... on User { role { canAdmitDischarge } } } }`, { id: community.id }).catch(() => null);
   if (!data) return <Page title="Bed board" crumbs={[{ label: 'Census' }]}><Empty>Your role doesn&apos;t include the bed board. Use the menu for the screens you can open.</Empty></Page>;
   const units = data.bedBoard;
   const s = data.censusSummary;
@@ -29,6 +29,7 @@ export default async function BedBoardPage({ searchParams }: { searchParams?: Pr
   return (
     <Page title="Bed board" crumbs={[{ label: 'Census' }]}>
       <CommunityTabs communities={communities} active={community.slug} path="/dashboard/platform/census" />
+      {data.authenticatedItem?.role?.canAdmitDischarge ? <div><Link className={pillClass} href={`/dashboard/platform/census/admit?community=${community.slug}`}>Admit a resident</Link></div> : null}
       <section className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-4">
         <Strip name="In the building tonight" value={s.totals.inHouse} sub={`${s.totals.present} residents, ${s.totals.onLeaveHold} on leave`} />
         <Strip name="Nursing beds" value={`${(s.beds.occupied ?? 0) + (s.beds.held ?? 0)} of ${Object.values(s.beds).reduce((a, b) => a + b, 0)}`} sub={`${s.beds.available ?? 0} ready to admit`} />

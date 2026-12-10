@@ -1,4 +1,4 @@
-import { admitResident, changeRoom, recordAdmissionAgreement, dischargeResident, endLeave, recordDeath, recordNotice, releaseBedHold, startLeave, verifyCensusChain, verifyCensusProjection, type AdmitInput, type DischargeInput, type NoticeInput, type StartLeaveInput } from '../lib/census'
+import { addRepresentative, admitResident, changeRoom, recordAdmissionAgreement, dischargeResident, endLeave, recordDeath, recordNotice, releaseBedHold, startLeave, verifyCensusChain, verifyCensusProjection, type AdmitInput, type DischargeInput, type NoticeInput, type StartLeaveInput } from '../lib/census'
 import { applyCorrection, requestClosedPeriodCorrection, type CorrectionPayload } from '../lib/censusCorrection'
 import { closedThrough } from '../lib/census'
 import { signOffCensusDay, snapshotCensusDay } from '../lib/censusDay'
@@ -6,6 +6,7 @@ import { localDate } from '../lib/calendar'
 import { actorFor } from './actorFor'
 import { requirePermission } from '../lib/actor'
 import { assertCommunityAccess, communityOf, date, optionalDate, runDomain } from './run'
+import { DomainError, Codes } from '../lib/errors'
 
 type Ctx = { session: any; prisma: any }
 const census = (name: string, community: RunSpecCommunity, permissions: Parameters<typeof runDomain>[2]['permissions'] = ['canRecordCensus', 'canAdmitDischarge']) => ({ name, permissions, serializable: true, community })
@@ -55,6 +56,26 @@ export async function recordNoticeMutation(_root: unknown, args: { input: Notice
 export async function recordAdmissionAgreementMutation(_root: unknown, args: { stayId: string; signedAt: string; signedByRepresentativeId?: string | null; note?: string | null; idempotencyKey: string }, context: Ctx) {
   return runDomain(context, args, { name: 'census.agreement', permissions: ['canAdmitDischarge', 'canManageRepresentatives'], humanOnly: true, community: tx => communityOf.stay(tx, args.stayId) }, (uow, actor) =>
     recordAdmissionAgreement(uow, actor, { stayId: args.stayId, signedAt: args.signedAt, signedByRepresentativeId: args.signedByRepresentativeId, note: args.note }))
+}
+
+const REP_ROLES = ['healthcare_poa', 'financial_responsible', 'guardian', 'family', 'emergency_contact', 'hospice_contact', 'personal_representative_hipaa']
+
+/** Adds a representative (a family member, a POA, the person who pays) to a resident already on file. */
+export async function addRepresentativeMutation(_root: unknown, args: { residentId: string; input: { firstName: string; lastName?: string | null; email?: string | null; phone?: string | null; role: string; contactPriority?: number | null }; idempotencyKey: string }, context: Ctx) {
+  return runDomain(context, args, { name: 'census.representative_add', permissions: ['canManageRepresentatives'], humanOnly: true, community: tx => communityOf.resident(tx, args.residentId) }, async (uow, actor) => {
+    const input = args.input ?? ({} as typeof args.input)
+    if (!input.firstName?.trim()) throw new DomainError(Codes.INVALID_INPUT, 'Enter the representative\'s first name.', { field: 'firstName' })
+    if (!REP_ROLES.includes(input.role)) throw new DomainError(Codes.INVALID_INPUT, 'Choose their authority.', { field: 'role' })
+    const email = input.email?.trim() ?? ''
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new DomainError(Codes.INVALID_INPUT, 'That email address does not look right.', { field: 'email' })
+    const resident = await uow.tx.resident.findUnique({ where: { id: args.residentId }, select: { id: true, communityId: true, status: true, synthetic: true } })
+    if (!resident?.communityId) throw new DomainError(Codes.NOT_FOUND, 'Resident not found.')
+    if (resident.status === 'deceased') throw new DomainError(Codes.GUARD_FAILED, 'The resident is recorded as deceased.')
+    const others = await uow.tx.representative.count({ where: { residentId: resident.id, status: 'active', self: false } })
+    const priority = Number.isInteger(input.contactPriority) && (input.contactPriority as number) >= 1 && (input.contactPriority as number) <= 20 ? (input.contactPriority as number) : others + 1
+    const row = await addRepresentative(uow, actor, resident.id, resident.communityId, { firstName: input.firstName, lastName: input.lastName, email, phone: input.phone, roles: [input.role], contactPriority: priority }, Boolean(resident.synthetic))
+    return { representativeId: row.id, reference: row.reference }
+  })
 }
 
 /**

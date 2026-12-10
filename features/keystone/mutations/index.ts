@@ -74,6 +74,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         recordDeath(stayId: ID!, effectiveAt: String!, pronouncedBy: String!, observedAt: String, expectedVersion: Int, idempotencyKey: String!): JSON
         recordNotice(input: JSON!, idempotencyKey: String!): JSON
         recordAdmissionAgreement(stayId: ID!, signedAt: String!, signedByRepresentativeId: ID, note: String, idempotencyKey: String!): JSON
+        addRepresentative(residentId: ID!, input: JSON!, idempotencyKey: String!): JSON
         correctCensus(input: JSON!, idempotencyKey: String!): JSON
         snapshotCensusDay(communityId: ID!, date: String!, idempotencyKey: String!): JSON
         signOffCensusDay(communityId: ID!, date: String!, note: String, idempotencyKey: String!): JSON
@@ -170,6 +171,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         recordDeath: op(census.recordDeathMutation),
         recordNotice: op(census.recordNoticeMutation),
         recordAdmissionAgreement: op(census.recordAdmissionAgreementMutation),
+        addRepresentative: op(census.addRepresentativeMutation),
         correctCensus: op(census.correctCensus),
         snapshotCensusDay: op(census.snapshotCensusDayMutation),
         signOffCensusDay: op(census.signOffCensusDayMutation),

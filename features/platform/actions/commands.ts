@@ -41,6 +41,7 @@ const OPS: Record<string, Record<string, string>> = {
   offerWaitlistPlace: { waitlistEntryId: 'ID!', apartmentId: 'ID', bedId: 'ID', hours: 'Int!', expectedVersion: 'Int!' },
   resolveWaitlistOffer: { waitlistEntryId: 'ID!', to: 'String!', expectedVersion: 'Int!' },
   recordAdmissionAgreement: { stayId: 'ID!', signedAt: 'String!', signedByRepresentativeId: 'ID', note: 'String' },
+  addRepresentative: { residentId: 'ID!', input: 'JSON!' },
   recordReferral: { input: 'JSON!' },
   openTourSlots: { communityId: 'ID!', slots: 'JSON!' },
   scheduleTour: { leadId: 'ID!', slotId: 'ID!', kind: 'String!', notes: 'String' },

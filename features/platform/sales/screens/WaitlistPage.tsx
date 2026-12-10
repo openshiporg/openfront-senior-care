@@ -1,14 +1,17 @@
 import { q, currentCommunity } from '../../lib/server';
 import { label, when } from '../../lib/format';
 import { Page, Section, Row, Empty, Meta, Title, CommunityTabs, Tabs } from '../../components/ui';
+import Link from 'next/link';
 import { ActionButton } from '../../components/ActionButton';
+import { CommandForm } from '../../components/CommandForm';
+import { openPlaces, type BoardUnit } from '../../census/lib/places';
 
 type Entry = {
   id: string; reference: string; setting: string | null; priority: number; priorityReason: string | null; status: string; offerExpiresAt: string | null; version: number; createdAt: string;
   apartmentType: { name: string } | null;
-  prospect: { firstName: string; lastName: string; desiredMoveIn: string | null } | null;
+  prospect: { id: string; firstName: string; lastName: string; desiredMoveIn: string | null } | null;
   lead: { reference: string; primaryContact: { firstName: string; lastName: string; phone: string } | null } | null;
-  offeredReservation: { reference: string; bed: { label: string } | null; apartment: { number: string } | null } | null;
+  offeredReservation: { id: string; reference: string; bed: { label: string } | null; apartment: { number: string } | null } | null;
 };
 
 const VIEWS = [
@@ -29,11 +32,15 @@ export default async function WaitlistPage({ searchParams }: { searchParams?: Pr
   const data = await q<{ waitlistEntries: Entry[] }>(`query W($c: ID!, $statuses: [String!]!) {
     waitlistEntries(where: { community: { id: { equals: $c } }, status: { in: $statuses } }, orderBy: [{ priority: asc }, { createdAt: asc }], take: 200) {
       id reference setting priority priorityReason status offerExpiresAt version createdAt apartmentType { name }
-      prospect { firstName lastName desiredMoveIn } lead { reference primaryContact { firstName lastName phone } }
-      offeredReservation { reference bed { label } apartment { number } }
+      prospect { id firstName lastName desiredMoveIn } lead { reference primaryContact { firstName lastName phone } }
+      offeredReservation { id reference bed { label } apartment { number } }
     }
   }`, { c: community.id, statuses: view.statuses });
   const tz = community.timeZone;
+  const side = await q<{ bedBoard: BoardUnit[]; authenticatedItem: { role: { canManageSales: boolean; canAdmitDischarge: boolean } | null } | null }>(`query B($id: ID!) { bedBoard(communityId: $id) authenticatedItem { ... on User { role { canManageSales canAdmitDischarge } } } }`, { id: community.id }).catch(() => null);
+  const can = side?.authenticatedItem?.role ?? null;
+  const SETTING_OF: Record<string, string[]> = { nursing_facility: ['nursing_facility'], assisted_living: ['assisted_living'], memory_care: ['memory_care'], independent_living: ['independent_living'] };
+  const placesFor = (setting: string | null) => openPlaces((side?.bedBoard ?? []).map(u => ({ ...u, apartments: u.apartments.filter(a => a.status === 'available') })), { bed: 'bedId', apartment: 'apartmentId' }, u => !setting || !SETTING_OF[setting] || SETTING_OF[setting].includes(u.setting));
   const groups = new Map<string, Entry[]>();
   for (const e of data.waitlistEntries) {
     const key = e.apartmentType?.name ?? label(e.setting ?? 'other');
@@ -61,6 +68,13 @@ export default async function WaitlistPage({ searchParams }: { searchParams?: Pr
                     {e.status === 'offered' && e.offerExpiresAt ? ` · answer by ${when(e.offerExpiresAt, tz)}` : ''}
                   </Meta>
                 </div>
+                {e.status === 'active' && can?.canManageSales ? (
+                  <CommandForm op="offerWaitlistPlace" vars={{ waitlistEntryId: e.id, expectedVersion: e.version }} paths={paths} submitLabel="Offer and hold" fields={[
+                    { name: 'place', label: 'Place to offer', type: 'select', spread: true, required: true, options: placesFor(e.setting) },
+                    { name: 'hours', label: 'Hold for (hours)', type: 'number', required: true, defaultValue: '48' },
+                  ]}>Offer a place</CommandForm>
+                ) : null}
+                {e.status === 'accepted' && e.prospect && e.offeredReservation && can?.canAdmitDischarge ? <Link className="text-sm underline underline-offset-4" href={`/dashboard/platform/census/admit?community=${community.slug}&prospect=${e.prospect.id}&reservation=${e.offeredReservation.id}`}>Admit</Link> : null}
                 {e.status === 'offered' ? (
                   <div className="flex flex-wrap gap-2">
                     <ActionButton op="resolveWaitlistOffer" vars={{ waitlistEntryId: e.id, to: 'accepted', expectedVersion: e.version }} paths={paths}>Accepted</ActionButton>

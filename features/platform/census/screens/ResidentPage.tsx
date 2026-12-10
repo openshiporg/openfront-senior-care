@@ -5,10 +5,17 @@ import { label, when } from '../../lib/format';
 import { Page, Section, Row, Empty, Meta, Title, Stat } from '../../components/ui';
 import { BillingAction } from '../../components/BillingAction';
 import { money } from '../../lib/format';
+import { ActionButton } from '../../components/ActionButton';
+import { CommandForm, LinkCommand } from '../../components/CommandForm';
+import { DISPOSITIONS, NOTICE_EXCEPTIONS, NOTICE_KINDS, NOTICE_METHODS, REP_ROLES, openPlaces, options, type BoardUnit } from '../lib/places';
 
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
-type Rep = { id: string; reference: string; self: boolean; roles: string[]; contactPriority: number; status: string; contact: { firstName: string; lastName: string; email: string; phone: string } | null; portalAccount: { reference: string; status: string } | null };
+type Rep = { id: string; reference: string; self: boolean; roles: string[]; contactPriority: number; status: string; contact: { firstName: string; lastName: string; email: string; phone: string } | null; portalAccount: { id: string; reference: string; status: string } | null };
+type Grant = { id: string; scope: string; status: string; version: number; representative: { id: string } | null; proposedBy: { id: string } | null };
+type Me = { id: string; role: { canAdmitDischarge: boolean; canRecordCensus: boolean; canManageRepresentatives: boolean; canApprovePortalScopes: boolean; canChartNursing: boolean; canReadClinical: boolean } | null } | null;
+const PORTAL_SCOPES = ['updates', 'photos', 'calendar', 'menus', 'visit_booking', 'care_summary', 'messages', 'documents', 'statements', 'payments', 'trust_balance'];
+const SCOPE_TEXT: Record<string, string> = { updates: 'Updates', photos: 'Photos', calendar: 'Activity calendar', menus: 'Menus', visit_booking: 'Booking visits', care_summary: 'Care summary', messages: 'Messages', documents: 'Documents', statements: 'Statements', payments: 'Paying statements', trust_balance: 'Resident funds balance' };
 type Event = { id: string; seq: number; kind: string; effectiveAt: string; leaveKind: string | null; holdElected: boolean; holdPaidBy: string | null; dischargeDisposition: string | null; initiatedBy: string | null; correctionReason: string; fromBed: { label: string } | null; toBed: { label: string } | null; fromApartment: { number: string } | null; toApartment: { number: string } | null; actor: { name: string } | null };
 type Stay = {
   id: string; reference: string; setting: string; status: string; presence: string; admittedAt: string | null; dischargedAt: string | null; admissionSource: string | null; dischargeDisposition: string | null; leaveDaysUsedThisYear: number; version: number;
@@ -48,10 +55,11 @@ export default async function ResidentPage({ params, searchParams }: { params: P
   const { id } = await params;
   const { community } = await currentCommunity((await searchParams)?.community);
   const tz = community?.timeZone ?? 'America/New_York';
-  const data = await q<{ resident: Resident | null; noticeDeliveries: Notice[]; complianceClocks: Clock[] }>(`query Face($id: ID!) {
+  const data = await q<{ resident: Resident | null; noticeDeliveries: Notice[]; complianceClocks: Clock[]; authenticatedItem: Me }>(`query Face($id: ID!) {
+    authenticatedItem { ... on User { id role { canAdmitDischarge canRecordCensus canManageRepresentatives canApprovePortalScopes canChartNursing canReadClinical } } }
     resident(where: { id: $id }) {
       id reference firstName lastName preferredName dateOfBirth sex primaryLanguage interpreterNeeded veteran status
-      representatives(orderBy: { contactPriority: asc }) { id reference self roles contactPriority status contact { firstName lastName email phone } portalAccount { reference status } }
+      representatives(orderBy: { contactPriority: asc }) { id reference self roles contactPriority status contact { firstName lastName email phone } portalAccount { id reference status } }
       stays(orderBy: { createdAt: desc }) {
         id reference setting status presence admittedAt dischargedAt admissionSource dischargeDisposition leaveDaysUsedThisYear version
         currentBed { label } heldBed { label } currentApartment { number } agreement { id }
@@ -70,6 +78,17 @@ export default async function ResidentPage({ params, searchParams }: { params: P
   const primary = stay?.coverage.find(c => c.rank === 'primary' && !c.endDate);
   const openClocks = data.complianceClocks.filter(c => c.status === 'open' || c.status === 'overdue');
   const slug = community?.slug ?? '';
+  const me = data.authenticatedItem;
+  const can = me?.role ?? null;
+  const admitted = stay?.status === 'admitted';
+  const canMove = Boolean(can?.canAdmitDischarge || can?.canRecordCensus);
+  const reps = r.representatives.filter(rep => !rep.self && rep.status === 'active');
+  const repOptions = reps.map(rep => ({ value: rep.id, label: rep.contact ? `${rep.contact.firstName} ${rep.contact.lastName}` : rep.reference }));
+  const board = admitted && canMove && community ? (await q<{ bedBoard: BoardUnit[] }>(`query B($id: ID!) { bedBoard(communityId: $id) }`, { id: community.id }).catch(() => null))?.bedBoard ?? [] : [];
+  const places = openPlaces(board, { bed: 'toBedId', apartment: 'toApartmentId' });
+  const grants = can?.canManageRepresentatives || can?.canApprovePortalScopes ? (await q<{ portalScopeGrants: Grant[] }>(`query G($id: ID!) { portalScopeGrants(where: { resident: { id: { equals: $id } }, status: { in: ["proposed", "granted"] } }, orderBy: { scope: asc }, take: 100) { id scope status version representative { id } proposedBy { id } } }`, { id }).catch(() => null))?.portalScopeGrants ?? [] : [];
+  const here = [`/dashboard/platform/census/residents/${r.id}`, '/dashboard/platform/census'];
+  const at = { name: 'effectiveAt', label: 'When', type: 'datetime' as const, now: true, required: true };
   // Billing set-up for this resident: each read needs its own permission; without it that part is not shown.
   const residentCommunity = community?.id ?? null;
   const deposits = (await q<{ deposits: { id: string; kind: string; amountMinor: string; status: string; receivedOn: string | null }[] }>(`query D($id: ID!) { deposits(where: { resident: { id: { equals: $id } } }, orderBy: { createdAt: desc }, take: 20) { id kind amountMinor status receivedOn } }`, { id }).catch(() => null))?.deposits ?? null;
@@ -90,6 +109,76 @@ export default async function ResidentPage({ params, searchParams }: { params: P
           <Stat name={stay.status === 'admitted' ? 'Admitted' : 'Left'} value={when(stay.status === 'admitted' ? stay.admittedAt : stay.dischargedAt, tz, 'day') || '—'} />
         </section>
       ) : null}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        {can?.canReadClinical ? <Link className="underline underline-offset-4" href={`/dashboard/platform/clinical/${r.id}?community=${slug}`}>Clinical chart</Link> : null}
+        {!admitted && r.status !== 'deceased' && can?.canAdmitDischarge ? <Link className="underline underline-offset-4" href={`/dashboard/platform/census/admit?community=${slug}&resident=${r.id}`}>Readmit</Link> : null}
+      </div>
+      {stay && admitted && (canMove || can?.canChartNursing || can?.canManageRepresentatives) ? (
+        <Section title="Census actions">
+          <div className="flex flex-wrap items-start gap-2 p-1">
+            {canMove && stay.presence === 'in_house' ? (
+              <CommandForm op="changeRoom" vars={{ stayId: stay.id, expectedVersion: stay.version }} paths={here} submitLabel="Move" fields={[
+                { name: 'place', label: 'Move to', type: 'select', spread: true, required: true, options: places },
+                at,
+                { name: 'reason', label: 'Reason', hint: 'Needed for a move into a secured unit.' },
+                { name: 'companionRelationship', label: 'Relationship to the person already there', hint: 'Only for a shared apartment.' },
+              ]}>Move room</CommandForm>
+            ) : null}
+            {canMove && stay.presence === 'in_house' ? (
+              <CommandForm op="startLeave" shape="leave" vars={{ stayId: stay.id, expectedVersion: stay.version }} paths={here} submitLabel="Start leave" fields={[
+                { name: 'leaveKind', label: 'Kind of leave', type: 'select', required: true, options: [{ value: 'hospital', label: 'Hospital' }, { value: 'therapeutic', label: 'Therapeutic (home visit)' }, { value: 'other', label: 'Other' }] },
+                at,
+                { name: 'destination', label: 'Going to', placeholder: 'Riverside Methodist Hospital' },
+                { name: 'holdElected', label: 'Hold the bed while they are away', type: 'checkbox', defaultValue: 'true' },
+                { name: 'holdPaidBy', label: 'Who pays for the hold', type: 'select', options: [{ value: 'private', label: 'Resident or family' }, { value: 'medicaid', label: 'Medicaid' }], defaultValue: 'private', showWhen: { field: 'holdElected', in: ['true'] } },
+                { name: 'facilityInitiated', label: 'The facility started this transfer', type: 'checkbox', hint: 'Starts the notice deadlines for a facility-initiated transfer.' },
+                ...(stay.setting === 'nursing_facility' ? [{ name: 'noticeGiven', label: 'The bed-hold notice was given at transfer', type: 'checkbox' as const }] : []),
+              ]}>Start leave</CommandForm>
+            ) : null}
+            {canMove && stay.presence === 'on_leave_hold' ? (
+              <CommandForm op="endLeave" vars={{ stayId: stay.id, expectedVersion: stay.version }} paths={here} submitLabel="Record return" fields={[at]}>Returned from leave</CommandForm>
+            ) : null}
+            {canMove && stay.presence === 'on_leave_hold' && stay.heldBed ? (
+              <CommandForm op="releaseBedHold" vars={{ stayId: stay.id, expectedVersion: stay.version }} paths={here} submitLabel="Release the bed" fields={[at, { name: 'reason', label: 'Why the hold ends', required: true, placeholder: 'Will not return; paid days ran out' }]}>Release bed hold</CommandForm>
+            ) : null}
+            {canMove && stay.presence === 'on_leave_no_hold' ? (
+              <CommandForm op="endLeave" vars={{ stayId: stay.id, expectedVersion: stay.version }} paths={here} submitLabel="Record return" fields={[{ name: 'place', label: 'Returning to', type: 'select', spread: true, required: true, options: places }, at]}>Returned from leave</CommandForm>
+            ) : null}
+            {can?.canAdmitDischarge || can?.canRecordCensus || can?.canManageRepresentatives ? (
+              <CommandForm op="recordNotice" wrap="input" input={{ stayId: stay.id }} paths={here} submitLabel="Record notice" fields={[
+                { name: 'kind', label: 'Notice', type: 'select', required: true, options: options(NOTICE_KINDS) },
+                { name: 'method', label: 'How it was given', type: 'select', required: true, options: options(NOTICE_METHODS), defaultValue: 'in_person' },
+                { name: 'deliveredAt', label: 'Given at', type: 'datetime', now: true, required: true },
+                { name: 'recipientRepresentativeId', label: 'Given to (leave empty for the resident)', type: 'select', options: repOptions },
+                { name: 'acknowledgement', label: 'Acknowledgement', type: 'select', options: options(['signed', 'refused_witnessed', 'not_required']), defaultValue: 'not_required' },
+                { name: 'copyToOmbudsmanAt', label: 'Copy sent to the Ombudsman at', type: 'datetime', hint: 'Needed for a facility-initiated transfer or discharge.' },
+                { name: 'note', label: 'Note' },
+              ]}>Record a notice</CommandForm>
+            ) : null}
+            {!stay.agreement && (can?.canAdmitDischarge || can?.canManageRepresentatives) ? (
+              <CommandForm op="recordAdmissionAgreement" vars={{ stayId: stay.id }} paths={here} submitLabel="File agreement" fields={[
+                { name: 'signedAt', label: 'Signed at', type: 'datetime', now: true, required: true },
+                { name: 'signedByRepresentativeId', label: 'Signed by (leave empty for the resident)', type: 'select', options: repOptions },
+                { name: 'note', label: 'Note', placeholder: 'Paper copy in the business office' },
+              ]}>{stay.setting === 'nursing_facility' ? 'File the admission agreement' : 'File the residency agreement'}</CommandForm>
+            ) : null}
+            {can?.canAdmitDischarge ? (
+              <CommandForm op="dischargeResident" vars={{ stayId: stay.id, expectedVersion: stay.version }} paths={here} submitLabel="Discharge" confirm={`Discharge ${name}? This ends the stay and frees the ${stay.currentApartment ? 'apartment' : 'bed'}.`} fields={[
+                { name: 'disposition', label: 'Going to', type: 'select', required: true, options: options(DISPOSITIONS) },
+                at,
+                { name: 'initiatedBy', label: 'Who decided', type: 'select', required: true, defaultValue: 'resident', options: [{ value: 'resident', label: 'The resident or family' }, { value: 'facility', label: 'The facility' }] },
+                { name: 'noticeException', label: 'Why less than 30 days of notice', type: 'select', options: NOTICE_EXCEPTIONS, showWhen: { field: 'initiatedBy', in: ['facility'] }, hint: 'A facility-initiated discharge from the nursing facility needs the written notice and the Ombudsman copy on file first.' },
+              ]}>Discharge</CommandForm>
+            ) : null}
+            {can?.canAdmitDischarge || can?.canChartNursing ? (
+              <CommandForm op="recordDeath" vars={{ stayId: stay.id, expectedVersion: stay.version }} paths={here} submitLabel="Record death" confirm={`Record that ${name} has died? This ends the stay and cannot be undone here.`} fields={[
+                { name: 'effectiveAt', label: 'Time of death', type: 'datetime', now: true, required: true },
+                { name: 'pronouncedBy', label: 'Pronounced by', required: true, placeholder: 'Dr. Patel' },
+              ]}>Record a death</CommandForm>
+            ) : null}
+          </div>
+        </Section>
+      ) : null}
       {openClocks.length ? (
         <Section title={`Open deadlines · ${openClocks.length}`}>
           {openClocks.map(c => (
@@ -102,14 +191,43 @@ export default async function ResidentPage({ params, searchParams }: { params: P
           ))}
         </Section>
       ) : null}
-      <Section title="Representatives">
+      <Section title="Representatives" aside={can?.canManageRepresentatives && r.status !== 'deceased' ? (
+        <CommandForm op="addRepresentative" vars={{ residentId: r.id }} wrap="input" paths={here} submitLabel="Add" fields={[
+          { name: 'firstName', label: 'First name', required: true },
+          { name: 'lastName', label: 'Last name' },
+          { name: 'role', label: 'Their authority', type: 'select', required: true, options: options(REP_ROLES), defaultValue: 'family', hint: 'Statements and payments in the family portal need the financial responsible party, or a court guardian.' },
+          { name: 'phone', label: 'Phone' },
+          { name: 'email', label: 'Email', hint: 'Needed to invite them to the family portal.' },
+        ]}>Add a representative</CommandForm>
+      ) : null}>
         {r.representatives.filter(rep => !rep.self).length ? r.representatives.filter(rep => !rep.self).map(rep => (
           <Row key={rep.id}>
             <div className="min-w-0 flex-1 basis-60 space-y-0.5">
               <Title status={rep.status === 'active' ? null : rep.status}>{rep.contact ? `${rep.contact.firstName} ${rep.contact.lastName}` : rep.reference}</Title>
               <Meta>{rep.roles.map(label).join(', ')}{rep.contactPriority === 1 ? ' · first to call' : rep.contactPriority > 1 ? ` · call ${ordinal(rep.contactPriority)}` : ''}{rep.contact?.phone ? ` · ${rep.contact.phone}` : ''}{rep.contact?.email ? ` · ${rep.contact.email}` : ''}</Meta>
             </div>
-            {rep.portalAccount ? <span className="text-xs text-muted-foreground">Family portal: {label(rep.portalAccount.status).toLowerCase()}</span> : null}
+            <div className="flex min-w-0 flex-wrap items-start gap-2">
+              {rep.portalAccount ? <span className="text-xs text-muted-foreground">Family portal: {label(rep.portalAccount.status).toLowerCase()}</span> : null}
+              {can?.canManageRepresentatives && rep.status === 'active' && rep.contact?.email && (!rep.portalAccount || rep.portalAccount.status === 'invited') ? (
+                <LinkCommand op="invitePortalRepresentative" vars={{ representativeId: rep.id }} label="Give this link to the family member. It works once, for 7 days, and is not shown again.">{rep.portalAccount ? 'New invite link' : 'Invite to the family portal'}</LinkCommand>
+              ) : null}
+              {can?.canManageRepresentatives && rep.status === 'active' && rep.portalAccount && rep.portalAccount.status !== 'revoked' ? (
+                <CommandForm op="proposePortalScope" vars={{ representativeId: rep.id }} paths={here} submitLabel="Give access" fields={[
+                  { name: 'scope', label: 'What they can see or do', type: 'select', required: true, options: PORTAL_SCOPES.filter(sc => !grants.some(g => g.representative?.id === rep.id && g.scope === sc)).map(sc => ({ value: sc, label: SCOPE_TEXT[sc] })), hint: 'Anything beyond updates waits for a second person to approve it.' },
+                ]}>Portal access</CommandForm>
+              ) : null}
+            </div>
+            {grants.some(g => g.representative?.id === rep.id) ? (
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                {grants.filter(g => g.representative?.id === rep.id).map(g => (
+                  <span key={g.id} className="inline-flex flex-wrap items-center gap-2">
+                    <span>{SCOPE_TEXT[g.scope] ?? label(g.scope)}{g.status === 'proposed' ? ' · waiting for approval' : ''}</span>
+                    {g.status === 'proposed' && can?.canApprovePortalScopes && g.proposedBy?.id !== me?.id ? <ActionButton op="grantPortalScope" vars={{ grantId: g.id, expectedVersion: g.version }} paths={here} className="h-7 px-2 text-xs">Approve</ActionButton> : null}
+                    <ActionButton op="revokePortalScope" vars={{ grantId: g.id, expectedVersion: g.version }} ask="Why is this access removed?" paths={here} className="h-7 px-2 text-xs">Remove</ActionButton>
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </Row>
         )) : <Empty>{r.representatives.some(rep => rep.self) ? 'Represents themself; no one else is on file.' : 'No representative on file.'}</Empty>}
       </Section>

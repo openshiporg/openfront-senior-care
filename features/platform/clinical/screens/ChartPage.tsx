@@ -5,6 +5,7 @@ import { label, when } from '../../lib/format';
 import { NOTE_TYPES, VITAL_TYPES, NOT_FOR_ROLE } from '../../lib/clinical';
 import { Page, Section, Row, Empty, Meta, Title, Tabs } from '../../components/ui';
 import { ClinicalAction } from '../../components/ClinicalAction';
+import { CommandForm } from '../../components/CommandForm';
 
 const TABS = [
   { key: 'summary', label: 'Summary' }, { key: 'notes', label: 'Notes' }, { key: 'vitals', label: 'Vitals and intake' }, { key: 'assessments', label: 'Assessments' },
@@ -79,10 +80,30 @@ export default async function ChartPage({ params, searchParams }: { params: Prom
         </Section>
       ) : null}
       {body && tab === 'orders' ? (
-        <Section title="Orders">
+        <Section title="Orders" aside={body.authenticatedItem?.role?.canEnterOrders ? (
+          <CommandForm op="clinicalCommand" vars={{ op: 'order.enter' }} wrap="input" shape="order" input={{ residentId: id }} submitLabel="Enter order" fields={[
+            { name: 'kind', label: 'Order type', type: 'select', required: true, defaultValue: 'medication', options: ['medication', 'treatment', 'diet', 'lab', 'therapy', 'code_status', 'activity', 'monitoring', 'other'].map(v => ({ value: v, label: label(v) })) },
+            { name: 'med.drugName', label: 'Drug', required: true, placeholder: 'Lisinopril', showWhen: { field: 'kind', in: ['medication'] } },
+            { name: 'med.dose', label: 'Dose', type: 'number', required: true, placeholder: '10', showWhen: { field: 'kind', in: ['medication'] } },
+            { name: 'med.doseUnit', label: 'Unit', required: true, placeholder: 'mg', showWhen: { field: 'kind', in: ['medication'] } },
+            { name: 'med.route', label: 'Route', type: 'select', defaultValue: 'oral', options: ['oral', 'sublingual', 'topical', 'subcutaneous', 'intramuscular', 'inhaled', 'ophthalmic', 'rectal', 'transdermal'].map(v => ({ value: v, label: label(v) })), showWhen: { field: 'kind', in: ['medication'] } },
+            { name: 'med.times', label: 'Times each day', placeholder: '08:00, 20:00', hint: '24-hour times, separated by commas. Leave empty for an as-needed drug.', showWhen: { field: 'kind', in: ['medication'] } },
+            { name: 'med.prn', label: 'As needed (PRN)', type: 'checkbox', showWhen: { field: 'kind', in: ['medication'] } },
+            { name: 'med.prnReason', label: 'As needed for', placeholder: 'Pain', showWhen: { field: 'med.prn', in: ['true'] } },
+            { name: 'med.prnMinIntervalMinutes', label: 'Minutes between doses, at least', type: 'number', placeholder: '240', showWhen: { field: 'med.prn', in: ['true'] } },
+            { name: 'med.controlled', label: 'Controlled drug', type: 'checkbox', hint: 'Each dose then needs a counted supply and a witness.', showWhen: { field: 'kind', in: ['medication'] } },
+            { name: 'summary', label: 'Order', placeholder: 'Regular diet, thin liquids', showWhen: { field: 'kind', in: ['treatment', 'diet', 'lab', 'therapy', 'code_status', 'activity', 'monitoring', 'other'] }, required: true },
+            { name: 'instructions', label: 'Instructions', type: 'textarea' },
+            { name: 'source', label: 'How the order came', type: 'select', defaultValue: 'written', options: [{ value: 'written', label: 'Written' }, { value: 'electronic', label: 'Electronic' }, { value: 'verbal', label: 'Verbal' }, { value: 'telephone', label: 'Telephone' }] },
+            { name: 'readBack', label: 'Read back to the prescriber and confirmed', type: 'checkbox', showWhen: { field: 'source', in: ['verbal', 'telephone'] } },
+            { name: 'prescriberName', label: 'Prescriber', placeholder: 'Dr. Patel' },
+            { name: 'allergyOverride', label: 'Reason to order despite a recorded allergy', hint: 'Only when the drug matches an allergy on the chart.' },
+          ]}>Enter an order</CommandForm>
+        ) : null}>
           {body.orders.length ? body.orders.map((o: any) => (
             <Row key={o.id}>
-              <div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status={o.status}>{o.summary}</Title><Meta>{label(o.source)}{o.needsCountersign ? ' · waiting for the prescriber to countersign' : ''}{o.allergyOverride ? ` · allergy override: ${o.allergyOverride}` : ''}</Meta></div>
+              <div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status={o.status}>{o.summary}</Title><Meta>{label(o.kind)}{o.medication ? ` · ${o.medication.prn ? `as needed${o.medication.prnReason ? ` for ${String(o.medication.prnReason).toLowerCase()}` : ''}` : `at ${(o.medication.times ?? []).join(', ')}`}${o.medication.route ? ` · ${label(o.medication.route).toLowerCase()}` : ''}${o.medication.controlled ? ' · controlled' : ''}` : ''} · {label(o.source).toLowerCase()}{o.prescriberName ? ` · ${o.prescriberName}` : ''}{o.needsCountersign ? ' · waiting for the prescriber to countersign' : ''}{o.allergyOverride ? ` · allergy override: ${o.allergyOverride}` : ''}</Meta></div>
+              {o.status === 'active' && o.medication?.prn && body.authenticatedItem?.role?.canAdministerMeds ? <ClinicalAction op="emar.prn" input={{ detailId: o.medication.id, identityCheck: 'two_identifiers' }} fields={[{ name: 'reason', label: 'Why it is given now', required: true }]}>Give as needed</ClinicalAction> : null}
               {o.needsCountersign && !o.countersignedAt ? <ClinicalAction op="order.countersign" input={{ orderId: o.id }} confirm="Countersign this verbal order?">Countersign</ClinicalAction> : null}
               {o.status === 'active' ? <ClinicalAction op="order.discontinue" input={{ orderId: o.id }} fields={[{ name: 'reason', label: 'Reason', required: true }]}>Discontinue</ClinicalAction> : null}
             </Row>
@@ -135,7 +156,7 @@ const BODY: Record<string, string> = {
   notes: `query B($id: ID!) { progressNotes(where: { resident: { id: { equals: $id } } }, orderBy: { eventAt: desc }, take: 50) { id kind body status eventAt lateEntry author { name } } }`,
   vitals: `query B($id: ID!) { vitalSigns(where: { resident: { id: { equals: $id } } }, orderBy: { takenAt: desc }, take: 40) { id kind value unit takenAt } intakeRecords(where: { resident: { id: { equals: $id } } }, orderBy: { at: desc }, take: 30) { id kind amountMl percentEaten at } }`,
   assessments: `query B($id: ID!) { assessments(where: { resident: { id: { equals: $id } } }, orderBy: { completedAt: desc }, take: 30) { id templateCode score band status completedAt } }`,
-  orders: `query B($id: ID!) { orders(where: { resident: { id: { equals: $id } } }, orderBy: { createdAt: desc }, take: 60) { id summary status source needsCountersign countersignedAt allergyOverride } }`,
+  orders: `query B($id: ID!) { orders(where: { resident: { id: { equals: $id } } }, orderBy: { createdAt: desc }, take: 60) { id kind summary instructions status source needsCountersign countersignedAt allergyOverride prescriberName medication { id drugName dose doseUnit route prn prnReason times controlled } } authenticatedItem { ... on User { role { canEnterOrders canAdministerMeds } } } }`,
   careplan: `query B($id: ID!) { carePlans(where: { resident: { id: { equals: $id } } }, orderBy: { createdAt: desc }, take: 5) { id reference kind status proposal { id } items(orderBy: { createdAt: asc }) { id kind text frequency } } proposals(where: { resident: { id: { equals: $id } }, kind: { equals: "care_plan_update" }, status: { in: ["proposed", "accepted"] } }, orderBy: { createdAt: desc }, take: 10) { id status payload createdAt resultRecordId proposedByAgent { name } proposedByUser { name } sourceFinding { title } } }`,
   wounds: `query B($id: ID!) { wounds(where: { resident: { id: { equals: $id } } }, orderBy: { createdAt: desc }, take: 30) { id site kind status currentStage lastAssessedAt } }`,
 };

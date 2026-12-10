@@ -3,6 +3,7 @@ import { q, currentCommunity } from '../../lib/server';
 import { label, money, when } from '../../lib/format';
 import { Page, Section, Row, Empty, Meta, Title, CommunityTabs, Stat } from '../../components/ui';
 import { ActionButton } from '../../components/ActionButton';
+import { CommandForm } from '../../components/CommandForm';
 
 type Site = {
   id: string; published: boolean; heroTitle: string; heroBody: string; amenities: string[]; diningCopy: string; activitiesCopy: string; careLevelsCopy: string;
@@ -21,14 +22,16 @@ export default async function StorefrontPage({ searchParams }: { searchParams?: 
   const { community, communities } = await currentCommunity((await searchParams)?.community);
   if (!community) return <Page title="Storefront"><Empty>No community is assigned to you yet.</Empty></Page>;
   const now = new Date().toISOString();
-  const data = await q<{ community: { storefront: Site | null } | null; publishedPrices: Price[]; availabilitySnapshots: Snapshot[]; tourSlots: Slot[] }>(`query S($c: ID!, $now: DateTime!) {
+  const data = await q<{ community: { storefront: Site | null } | null; publishedPrices: Price[]; availabilitySnapshots: Snapshot[]; tourSlots: Slot[]; authenticatedItem: { role: { canManageSales: boolean } | null } | null }>(`query S($c: ID!, $now: DateTime!) {
     community(where: { id: $c }) { storefront { id published heroTitle heroBody amenities diningCopy activitiesCopy careLevelsCopy faq acceptedPayers tourBookingEnabled waitlistEnabled updatedAt } }
     publishedPrices(where: { community: { id: { equals: $c } } }, orderBy: [{ fromMinor: asc }]) { id label setting fromMinor toMinor period communityFeeMinor status publishedAt version apartmentType { name } }
     availabilitySnapshots(where: { community: { id: { equals: $c } } }) { id setting availableCount computedAt apartmentType { name } }
-    tourSlots(where: { community: { id: { equals: $c } }, startsAt: { gte: $now } }, orderBy: { startsAt: asc }, take: 12) { id startsAt capacity kind tours { status } }
+    tourSlots(where: { community: { id: { equals: $c } }, startsAt: { gte: $now } }, orderBy: { startsAt: asc }, take: 40) { id startsAt capacity kind tours { status } }
+    authenticatedItem { ... on User { role { canManageSales } } }
   }`, { c: community.id, now });
   const site = data.community?.storefront ?? null;
   const tz = community.timeZone;
+  const canSell = Boolean(data.authenticatedItem?.role?.canManageSales);
   const paths = ['/dashboard/platform/sales/storefront'];
   const computed = data.availabilitySnapshots.map(s => s.computedAt).sort().at(-1);
   return (
@@ -86,7 +89,14 @@ export default async function StorefrontPage({ searchParams }: { searchParams?: 
         ) : <Empty>Not counted yet.</Empty>}
         {computed ? <Meta>Counted {when(computed, tz)}</Meta> : null}
       </Section>
-      <Section title="Tour times">
+      <Section title="Tour times" aside={canSell ? (
+        <CommandForm op="openTourSlots" vars={{ communityId: community.id }} shape="tourSlot" paths={[...paths, `/${community.slug}/tour`]} submitLabel="Open this time" fields={[
+          { name: 'startsAt', label: 'Starts', type: 'datetime', required: true },
+          { name: 'minutes', label: 'Length (minutes)', type: 'number', required: true, defaultValue: '45' },
+          { name: 'capacity', label: 'How many families', type: 'number', required: true, defaultValue: '2' },
+          { name: 'kind', label: 'Kind', type: 'select', required: true, defaultValue: 'either', options: [{ value: 'either', label: 'In person or virtual' }, { value: 'in_person', label: 'In person only' }, { value: 'virtual', label: 'Virtual only' }] },
+        ]}>Open a tour time</CommandForm>
+      ) : null}>
         {data.tourSlots.length ? data.tourSlots.map(s => {
           const booked = s.tours.filter(t => t.status === 'requested' || t.status === 'confirmed').length;
           return (
