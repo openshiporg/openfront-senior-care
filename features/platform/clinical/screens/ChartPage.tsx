@@ -89,12 +89,12 @@ export default async function ChartPage({ params, searchParams }: { params: Prom
             {body.adlRecords.length ? body.adlRecords.map((a: any) => <Row key={a.id}><Title>{label(a.activity)}: {label(a.level)}</Title><Meta>{when(a.at, tz)}{a.recordedBy?.name ? ` · ${a.recordedBy.name}` : ''}</Meta></Row>) : <Empty>No care charted yet.</Empty>}
           </Section>
           {care?.behaviourEpisodes ? (
-            <Section title="Behaviours">
+            <Section title="Behaviours" aside={can.canChartPointOfCare || can.canChartNursing ? <ClinicalAction op="behaviour.record" input={{ residentId: id }} fields={[{ name: 'kind', label: 'Behaviour', type: 'select', options: BEHAVIOURS, required: true }, { name: 'severity', label: 'Severity', type: 'select', options: opts(['mild', 'moderate', 'severe']) }, { name: 'antecedent', label: 'What came before' }, { name: 'intervention', label: 'What you did' }, { name: 'outcome', label: 'What happened' }, { name: 'durationMinutes', label: 'Minutes', type: 'number' }]}>Record a behaviour</ClinicalAction> : null}>
               {care.behaviourEpisodes.length ? care.behaviourEpisodes.map((b: any) => <Row key={b.id}><div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status={b.severity === 'severe' ? 'overdue' : null}>{label(b.kind)} · {label(b.severity)}</Title><Meta>{when(b.startedAt, tz)}{b.durationMinutes ? ` · ${b.durationMinutes} min` : ''}</Meta>{b.intervention ? <Meta>{b.intervention}</Meta> : null}</div></Row>) : <Empty>No behaviours recorded.</Empty>}
             </Section>
           ) : null}
           {visits?.physicianVisits ? (
-            <Section title="Physician visits">
+            <Section title="Physician visits" aside={can.canChartNursing ? <ClinicalAction op="visit.record" input={{ residentId: id }} fields={[{ name: 'kind', label: 'Seen by', type: 'select', options: VISIT_KINDS, required: true }, { name: 'physicianName', label: 'Name', required: true }, { name: 'visitedAt', label: 'When', type: 'datetime', required: true }, { name: 'summary', label: 'Summary', type: 'textarea' }]}>Record a physician visit</ClinicalAction> : null}>
               {visits.physicianVisits.length ? visits.physicianVisits.map((v: any) => <Row key={v.id}><div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title>{label(v.kind)} · {v.physicianName}</Title><Meta>{when(v.visitedAt, tz)}</Meta>{v.summary ? <Meta>{v.summary}</Meta> : null}</div></Row>) : <Empty>No visits recorded.</Empty>}
             </Section>
           ) : null}
