@@ -68,7 +68,7 @@ export default async function PdpmPage({ searchParams }: { searchParams?: Promis
       </Section>
       <Section title="CMS rates in force today" aside={
         <span className="flex flex-wrap gap-2">
-          <BillingAction op="mds.load_reference" confirm="Load every CMS release this version ships (rates already loaded are left as they are)?" says="{rates} rate rows and {versions} releases added.">Load CMS rates</BillingAction>
+          <BillingAction op="mds.load_reference" input={{ communityId: community.id }} confirm="Load every CMS release this version ships (rates already loaded are left as they are)?" says="{rates} rate rows and {versions} releases added.">Load CMS rates</BillingAction>
           <BillingAction op="reference.wage_index" input={{ communityId: community.id }} says="Wage index {rate} recorded for {geography} from {effectiveFrom}." fields={[
             { name: 'cbsa', label: 'CBSA code of the community', required: true, placeholder: '18140', defaultValue: cbsa.replace(/^cbsa_/, '') },
             { name: 'rate', label: 'SNF PPS wage index', required: true, placeholder: '0.9471' },

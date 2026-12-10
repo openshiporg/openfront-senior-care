@@ -180,7 +180,8 @@ export const HANDLERS: Record<string, Handler> = {
   },
 
   // Phase 4a: MDS 3.0 and PDPM (STATE-MACHINES §6.1-§6.4)
-  'mds.load_reference': { permissions: [...MDS, ...RATES], community: async () => null, run: (u, a) => mds.loadMdsReference(u, a) },
+  // Operator-wide reference data; a person runs it from a community they are assigned to (operator administrators need none).
+  'mds.load_reference': { permissions: [...MDS, ...RATES], community: byCommunity, run: (u, a) => mds.loadMdsReference(u, a) },
   'reference.wage_index': { permissions: [...RATES, ...BILLING], community: byCommunity, run: (u, a, i) => mds.setWageIndex(u, a, { communityId: i.communityId, cbsa: i.cbsa, rate: i.rate, effectiveFrom: i.effectiveFrom, sourceNote: i.sourceNote }) },
   'mds.open': { permissions: MDS, community: byRecord('Stay', 'stayId'), run: (u, a, i) => mds.openMds(u, a, { stayId: i.stayId, kind: i.kind, ardDate: i.ardDate }) },
   'mds.save_items': { permissions: MDS, community: byMds, run: (u, a, i) => mds.saveMdsItems(u, a, { assessmentId: i.assessmentId, items: i.items ?? Object.fromEntries(Object.entries(i).filter(([k]) => /^[A-Z][A-Z0-9_]+$/.test(k))), expectedVersion: i.expectedVersion }) },
