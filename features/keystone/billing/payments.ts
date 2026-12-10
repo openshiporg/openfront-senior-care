@@ -19,7 +19,7 @@ import { adapterFor, cardConfigured, type ChargeResult, type PaymentAdapter } fr
  *  - an idempotency_error is `unknown`, never `failed`;
  *  - a webhook is recorded once by its provider event id, and a payment settles once (compare-and-set);
  *  - a refund never reopens a paid statement.
- * Card and ACH are Stripe TEST only.
+ * Card and ACH go through Stripe; test or live follows the key the deployment is given.
  */
 
 export const CHARGE_METHODS = ['card', 'ach'] as const
