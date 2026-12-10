@@ -89,6 +89,7 @@ export const HANDLERS: Record<string, Handler> = {
   'supply.destroy': { permissions: ['canManagePharmacy', 'canWitnessControlled'], community: bySupply, run: (u, a, i) => meds.destroySupply(u, a, i as any), humanOnly: true },
   'ekit.draw': { permissions: MED, community: bySupply, run: (u, a, i) => meds.drawFromEkit(u, a, i as any), humanOnly: true },
   'count.start': { permissions: MED, community: byUnit, run: (u, a, i) => meds.startShiftCount(u, a, i as any), humanOnly: true },
+  'count.reassign': { permissions: [...MED, 'canResolveCountDiscrepancy'], community: byRecord('ShiftCount', 'shiftCountId'), run: (u, a, i) => meds.reassignShiftCount(u, a, i as any), humanOnly: true },
   'count.entry': { permissions: MED, community: byRecord('ShiftCount', 'shiftCountId'), run: (u, a, i) => meds.submitCountEntry(u, a, i as any), humanOnly: true },
   'count.complete': { permissions: MED, community: byRecord('ShiftCount', 'shiftCountId'), run: (u, a, i) => meds.completeShiftCount(u, a, i as any), humanOnly: true },
   'count.resolve': { permissions: ['canResolveCountDiscrepancy'], community: byRecord('CountDiscrepancy', 'discrepancyId'), run: (u, a, i) => meds.resolveDiscrepancy(u, a, i as any), humanOnly: true },

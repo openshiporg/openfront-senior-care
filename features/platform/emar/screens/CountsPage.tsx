@@ -32,14 +32,18 @@ export default async function CountsPage({ searchParams }: { searchParams?: Prom
   }`, { c: community.id }).catch(() => null);
   if (!data) return <Page title="Controlled counts"><Empty>{NOT_FOR_ROLE('controlled counts')}</Empty></Page>;
   const tz = community.timeZone;
-  const colleagues = ((await q<{ medicationColleagues: { id: string; name: string; role: string }[] }>(`query W($c: ID!) { medicationColleagues(communityId: $c) }`, { c: community.id }).catch(() => null))?.medicationColleagues ?? []).map(u => ({ value: u.id, label: `${u.name} · ${u.role}` }));
+  const people = (await q<{ medicationColleagues: { id: string; name: string; role: string; gives: boolean }[] }>(`query W($c: ID!) { medicationColleagues(communityId: $c) }`, { c: community.id }).catch(() => null))?.medicationColleagues ?? [];
+  const colleagues = people.map(u => ({ value: u.id, label: `${u.name} · ${u.role}` }));
+  // Both people on a count give medications; a witness can be anyone who witnesses.
+  const counters = people.filter(u => u.gives).map(u => ({ value: u.id, label: `${u.name} · ${u.role}` }));
+  const onCount = new Map(((await q<{ openShiftCounts: { id: string; outgoing: string | null; incoming: string | null; mine: string | null }[] }>(`query O($c: ID!) { openShiftCounts(communityId: $c) }`, { c: community.id }).catch(() => null))?.openShiftCounts ?? []).map(c => [c.id, c]));
   return (
     <Page title="Controlled counts">
       <CommunityTabs communities={communities} active={community.slug} path="/dashboard/platform/counts" />
       <Section title="Start a count" aside={null}>
         <div className="flex flex-wrap gap-2 p-1">
           {data.units.map(u => (
-            <ClinicalAction key={u.id} op="count.start" input={{ unitId: u.id }} fields={[{ name: 'shift', label: 'Shift', type: 'select', required: true, options: ['day', 'evening', 'night'].map(v => ({ value: v, label: label(v) })) }, { name: 'incomingId', label: 'Incoming nurse', type: 'select', required: true, options: colleagues }]}>{u.name}</ClinicalAction>
+            <ClinicalAction key={u.id} op="count.start" input={{ unitId: u.id }} fields={[{ name: 'shift', label: 'Shift', type: 'select', required: true, options: ['day', 'evening', 'night'].map(v => ({ value: v, label: label(v) })) }, { name: 'incomingId', label: 'Incoming nurse', type: 'select', required: true, options: counters }]}>{u.name}</ClinicalAction>
           ))}
           {!data.units.length ? <Empty>No units.</Empty> : null}
         </div>
@@ -53,9 +57,9 @@ export default async function CountsPage({ searchParams }: { searchParams?: Prom
         )) : <Empty>No open differences.</Empty>}
       </Section>
       <Section title="Counts">
-        {data.shiftCounts.length ? data.shiftCounts.map(c => <Row key={c.id}><div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status={c.status}>{c.reference} · {c.unit?.name} · {label(c.shift)}</Title><Meta>{c.outgoing?.name} → {c.incoming?.name} · {when(c.startedAt, tz)}</Meta></div></Row>) : <Empty>No counts yet.</Empty>}
+        {data.shiftCounts.length ? data.shiftCounts.map(c => <Row key={c.id}><div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status={c.status}>{c.reference} · {c.unit?.name} · {label(c.shift)}</Title><Meta>{c.outgoing?.name ?? onCount.get(c.id)?.outgoing ?? 'Outgoing nurse'} → {c.incoming?.name ?? onCount.get(c.id)?.incoming ?? 'incoming nurse'} · {when(c.startedAt, tz)}</Meta></div>{c.status === 'open' && (onCount.get(c.id)?.mine === 'outgoing' || me?.role?.canResolveCountDiscrepancy) ? <ClinicalAction op="count.reassign" input={{ shiftCountId: c.id }} fields={[{ name: 'incomingId', label: 'Incoming nurse', type: 'select', required: true, options: counters }]}>Change the incoming nurse</ClinicalAction> : null}</Row>) : <Empty>No counts yet.</Empty>}
       </Section>
-      {data.shiftCounts.filter(c => c.status === 'open' && me?.id && (c.outgoing?.id === me.id || c.incoming?.id === me.id)).map(c => {
+      {data.shiftCounts.filter(c => c.status === 'open' && onCount.get(c.id)?.mine).map(c => {
         const sheet = data.medicationSupplies.filter(s => s.controlled && s.unitLocation?.id === c.unit?.id);
         const mine = new Set(data.shiftCountEntries.filter(e => e.shiftCount?.id === c.id).map(e => e.supply?.id));
         return (

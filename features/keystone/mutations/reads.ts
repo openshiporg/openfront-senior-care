@@ -136,11 +136,26 @@ export async function medicationColleagues(_root: unknown, args: { communityId: 
       select: { role: { select: { name: true, canAdministerMeds: true, canWitnessControlled: true } }, user: { select: { id: true, name: true, role: { select: { name: true, canAdministerMeds: true, canWitnessControlled: true } } } } },
     })
   }, { timeout: 15_000 })
-  const seen = new Map<string, { id: string; name: string; role: string }>()
+  const seen = new Map<string, { id: string; name: string; role: string; gives: boolean }>()
   for (const row of rows) {
     const role = row.role ?? row.user?.role
     if (!row.user || !role || !(role.canAdministerMeds || role.canWitnessControlled)) continue
-    seen.set(row.user.id, { id: row.user.id, name: row.user.name, role: role.name })
+    seen.set(row.user.id, { id: row.user.id, name: row.user.name, role: role.name, gives: Boolean(role.canAdministerMeds) })
   }
   return [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : 1))
+}
+
+/**
+ * Who is on each open controlled-drug count. Colleagues' user records are not readable by a floor nurse, so the count
+ * screen asks here for the two names and whether the caller is one of them.
+ */
+export async function openShiftCounts(_root: unknown, args: { communityId: string }, context: Ctx) {
+  const actor = await actorFor(context)
+  if (actor.kind !== 'user') throw new DomainError(Codes.NOT_AUTHORIZED, 'A person counts.')
+  requirePermission(actor, 'canAdministerMeds', 'canResolveCountDiscrepancy')
+  const rows = await context.prisma.$transaction(async (tx: any) => {
+    await assertCommunityAccess(tx, actor, args.communityId)
+    return tx.shiftCount.findMany({ where: { communityId: args.communityId, status: 'open' }, take: 50, select: { id: true, outgoingId: true, incomingId: true, outgoing: { select: { name: true } }, incoming: { select: { name: true } } } })
+  }, { timeout: 15_000 })
+  return rows.map((row: any) => ({ id: row.id, outgoing: row.outgoing?.name ?? null, incoming: row.incoming?.name ?? null, mine: row.outgoingId === actor.userId ? 'outgoing' : row.incomingId === actor.userId ? 'incoming' : null }))
 }

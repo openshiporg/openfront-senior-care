@@ -20544,6 +20544,7 @@ type Query {
   bedBoard(communityId: ID!, unitId: ID): JSON
   residentRoster(communityId: ID!, status: String): JSON
   medicationColleagues(communityId: ID!): JSON
+  openShiftCounts(communityId: ID!): JSON
   storefrontCommunity(slug: String!): JSON
   portalMe: JSON
   tourByToken(token: String!): JSON

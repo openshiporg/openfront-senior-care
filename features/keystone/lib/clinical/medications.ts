@@ -302,11 +302,31 @@ export async function startShiftCount(uow: UnitOfWork, actor: Actor, input: { un
   if (!unit?.communityId) return notFound('Unit')
   const shift = oneOf(input.shift, ['day', 'evening', 'night'] as const, 'shift')
   if (!input.incomingId || input.incomingId === userOf(actor)) invalid('The incoming nurse must be a different person.', 'incomingId')
+  await assertCounts(uow.tx, unit.communityId, input.incomingId)
   const open = await uow.tx.shiftCount.findFirst({ where: { unitId: unit.id, status: 'open' } })
   if (open) return { shiftCountId: open.id, reference: open.reference, reused: true }
   const row = await uow.tx.shiftCount.create({ data: { communityId: unit.communityId, unitId: unit.id, reference: await ref(uow, 'CNT'), shift, status: 'open', outgoingId: userOf(actor), incomingId: input.incomingId, startedAt: uow.now } })
   auditCreate(uow, actor, 'ShiftCount', row.id, 'shift_count.started', { unitId: unit.id, shift })
   return { shiftCountId: row.id, reference: row.reference, reused: false }
+}
+
+/** The second nurse on a count gives medications in this community; anyone else could never open the sheet. */
+async function assertCounts(tx: any, communityId: string, userId: string) {
+  const rows = await tx.staffAssignment.findMany({ where: { communityId, userId, status: 'active' }, select: { role: { select: { canAdministerMeds: true } }, user: { select: { role: { select: { canAdministerMeds: true } } } } } })
+  if (!rows.some((row: any) => (row.role ?? row.user?.role)?.canAdministerMeds)) invalid('The incoming nurse must be someone who gives medications here.', 'incomingId')
+}
+
+/** The incoming nurse was called away or named by mistake: name another, as long as the first has not counted yet. */
+export async function reassignShiftCount(uow: UnitOfWork, actor: Actor, input: { shiftCountId: string; incomingId: string }) {
+  const count = await lockRow<{ id: string; status: string; outgoingId: string | null; incomingId: string | null; communityId: string }>(uow.tx, 'ShiftCount', input.shiftCountId)
+  if (count.status !== 'open') throw new DomainError(Codes.GUARD_FAILED, 'This count is finished.')
+  if (userOf(actor) !== count.outgoingId && !(actor.kind === 'user' && actor.permissions.has('canResolveCountDiscrepancy'))) throw new DomainError(Codes.NOT_AUTHORIZED, 'The nurse who started the count, or the Director of Nursing, changes the incoming nurse.')
+  if (!input.incomingId || input.incomingId === count.outgoingId) invalid('The incoming nurse must be a different person.', 'incomingId')
+  await assertCounts(uow.tx, count.communityId, input.incomingId)
+  if (await uow.tx.shiftCountEntry.findFirst({ where: { shiftCountId: count.id, role: 'incoming' } })) throw new DomainError(Codes.GUARD_FAILED, 'The incoming nurse has already counted. Finish this count with them.')
+  await uow.tx.shiftCount.update({ where: { id: count.id }, data: { incomingId: input.incomingId } })
+  uow.audit({ eventType: 'shift_count.incoming_changed', entityType: 'ShiftCount', entityId: count.id, actorUserId: userOf(actor), before: { incomingId: count.incomingId }, after: { incomingId: input.incomingId } })
+  return { shiftCountId: count.id }
 }
 
 /** The supplies to count: controlled, active, on this unit. The response names them but never their expected balance. */
