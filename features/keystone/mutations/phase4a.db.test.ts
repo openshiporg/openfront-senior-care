@@ -22,7 +22,7 @@ import '../lib/censusCorrection'
  */
 
 const roleOf = (id: string) => ROLES.find(role => role.id === id)!.permissions as Permission[]
-// August 2026 is inside the FY2026 rates (to 2026-09-30); October 2026 needs the FY2027 rate rows, which are not loaded.
+// August 2026 is inside the FY2026 rates (to 2026-09-30); FY2027 rates (from 2026-10-01) are loaded alongside them.
 const MONTH = '2026-08-01'
 const LAST_DAY = '2026-08-31'
 

@@ -23,20 +23,23 @@ export type BillingField = Omit<Field, 'type'> & { type?: Field['type'] | 'money
  * One billingCommand op (mutations/billing.ts). With `fields` it opens a small form; amounts are typed in dollars and sent as
  * whole cents. The idempotency key is made once per intent and kept until the command succeeds.
  */
-export function BillingAction({ op, input = {}, children, fields, confirm, className, onDone, says }: {
+export function BillingAction({ op, input = {}, children, fields, confirm, className, onDone, says, list }: {
   op: string; input?: Record<string, unknown>; children: React.ReactNode; fields?: BillingField[]; confirm?: string; className?: string; onDone?: (data: unknown) => void;
   /** Shown after it works; `{key}` is filled from the result (an array shows its length). */
   says?: string;
+  /** A list in the result (`key`) shown as links after it works: each item needs `name`, may have `fix`; `{field}` in href is filled from the item. */
+  list?: { key: string; href: string };
 }) {
   const router = useRouter();
   const [pending, start] = React.useTransition();
   const [error, setError] = React.useState('');
   const [open, setOpen] = React.useState(false);
   const [said, setSaid] = React.useState('');
+  const [rows, setRows] = React.useState<Record<string, string>[]>([]);
   const key = React.useRef<{ key: string; body: string } | null>(null);
 
   const submit = (extra: Record<string, unknown>) => {
-    setError(''); setSaid('');
+    setError(''); setSaid(''); setRows([]);
     const payload = { ...input, ...extra };
     const body = JSON.stringify(payload);
     if (key.current?.body !== body) key.current = { key: newKey(op), body };
@@ -48,6 +51,7 @@ export function BillingAction({ op, input = {}, children, fields, confirm, class
         key.current = null; setOpen(false); onDone?.(r.data);
         const got = (r.data ?? {}) as Record<string, unknown>;
         if (says) setSaid(says.replace(/\{(\w+)\}/g, (_, k) => { const v = got[k]; return String(Array.isArray(v) ? v.length : v ?? 0); }));
+        if (list && Array.isArray(got[list.key])) setRows(got[list.key] as Record<string, string>[]);
         router.refresh();
       }
     });
@@ -61,6 +65,13 @@ export function BillingAction({ op, input = {}, children, fields, confirm, class
         </button>
         {error ? <span role="alert" className="max-w-xs break-words text-xs text-red-600">{error}</span> : null}
         {said && !error ? <span role="status" className="max-w-xs break-words text-xs text-muted-foreground">{said}</span> : null}
+        {rows.length && list ? (
+          <ul className="grid max-h-72 w-full max-w-md gap-1 overflow-y-auto rounded-md border bg-card p-2 text-xs">
+            {rows.map((row, i) => (
+              <li key={i}><a className="font-medium underline" href={list.href.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(String(row[k] ?? '')))}>{row.name}</a>{row.fix ? <span className="text-muted-foreground"> · {row.fix}</span> : null}</li>
+            ))}
+          </ul>
+        ) : null}
       </span>
     );
   }

@@ -35,7 +35,7 @@ export default async function ChartPage({ params, searchParams }: { params: Prom
   const name = `${r.preferredName || r.firstName} ${r.lastName}`;
   const base = `/dashboard/platform/clinical/${id}?community=${community?.slug ?? ''}`;
   const body = await q<any>(BODY[tab], { id }).catch(() => null);
-  const can: Record<string, boolean> = (await q<any>(`query Me { authenticatedItem { ... on User { role { canChartPointOfCare canChartNursing canManageAssessments } } } }`).catch(() => null))?.authenticatedItem?.role ?? {};
+  const can: Record<string, boolean> = (await q<any>(`query Me { authenticatedItem { ... on User { role { canChartPointOfCare canChartNursing canManageAssessments canReadSensitiveClinical } } } }`).catch(() => null))?.authenticatedItem?.role ?? {};
   // Behaviours are sensitive and visits are nursing records: each is read on its own so a role without one still sees the rest.
   const care = tab === 'care' ? await q<any>(`query C($id: ID!) { behaviourEpisodes(where: { resident: { id: { equals: $id } } }, orderBy: { startedAt: desc }, take: 20) { id kind severity startedAt durationMinutes intervention } }`, { id }).catch(() => null) : null;
   const visits = tab === 'care' ? await q<any>(`query V($id: ID!) { physicianVisits(where: { resident: { id: { equals: $id } } }, orderBy: { visitedAt: desc }, take: 20) { id kind physicianName visitedAt summary } }`, { id }).catch(() => null) : null;
@@ -90,7 +90,7 @@ export default async function ChartPage({ params, searchParams }: { params: Prom
           </Section>
           {care?.behaviourEpisodes ? (
             <Section title="Behaviours" aside={can.canChartPointOfCare || can.canChartNursing ? <ClinicalAction op="behaviour.record" input={{ residentId: id }} fields={[{ name: 'kind', label: 'Behaviour', type: 'select', options: BEHAVIOURS, required: true }, { name: 'severity', label: 'Severity', type: 'select', options: opts(['mild', 'moderate', 'severe']) }, { name: 'antecedent', label: 'What came before' }, { name: 'intervention', label: 'What you did' }, { name: 'outcome', label: 'What happened' }, { name: 'durationMinutes', label: 'Minutes', type: 'number' }]}>Record a behaviour</ClinicalAction> : null}>
-              {care.behaviourEpisodes.length ? care.behaviourEpisodes.map((b: any) => <Row key={b.id}><div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status={b.severity === 'severe' ? 'overdue' : null}>{label(b.kind)} · {label(b.severity)}</Title><Meta>{when(b.startedAt, tz)}{b.durationMinutes ? ` · ${b.durationMinutes} min` : ''}</Meta>{b.intervention ? <Meta>{b.intervention}</Meta> : null}</div></Row>) : <Empty>No behaviours recorded.</Empty>}
+              {care.behaviourEpisodes.length ? care.behaviourEpisodes.map((b: any) => <Row key={b.id}><div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status={b.severity === 'severe' ? 'overdue' : null}>{label(b.kind)} · {label(b.severity)}</Title><Meta>{when(b.startedAt, tz)}{b.durationMinutes ? ` · ${b.durationMinutes} min` : ''}</Meta>{b.intervention ? <Meta>{b.intervention}</Meta> : null}</div></Row>) : <Empty>{can.canReadSensitiveClinical ? 'No behaviours recorded.' : 'What you record here goes to the nurses. Behaviour records are sensitive, so your role records them and does not read them back.'}</Empty>}
             </Section>
           ) : null}
           {visits?.physicianVisits ? (

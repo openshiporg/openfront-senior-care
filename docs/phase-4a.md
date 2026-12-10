@@ -23,6 +23,6 @@ Every resident in the seed and the tests is invented. Rates and tables are FY202
 
 ## Open items (verify)
 - Labor share 70.2%, the 3-day interrupted-stay window, the starter ICD-10 map, function-score rounding, CAA triggers, schedule windows, the XML layout and FVR parsing are built from the training material and carry `verifyNote`s. Replace with the published figures before a real submission.
-- FY2027 rates are not loaded: a month after 2026-09-30 reports `missing_rate` until a version is loaded.
+- FY2026 and FY2027 rates ship as releases in `pdpm/tables.ts`. An existing install loads a new release with "Load CMS rates" on the PDPM screen; the wage index for the year is recorded there by a person.
 - Claims (837I/835), PBJ and NHSN are Phase 4b.
 - No live deployment was made for this brief (see the report).

@@ -212,7 +212,12 @@ export async function runDerivation(uow: UnitOfWork, actor: Actor, input: { comm
   const derivation = await deriveForMonth(uow.tx, input.communityId, input.month)
   const result = await applyDerivation(uow, input.communityId, period, derivation, ['open'], 'open')
   uow.audit({ eventType: 'billing.derived', entityType: 'BillingPeriod', entityId: period.id, actorUserId: actorUserId(actor), after: { month: input.month, hash: derivation.hash, lines: derivation.lines.length, created: result.created, superseded: result.superseded, voided: result.voided, problems: derivation.problems.length } })
-  return { periodId: period.id, hash: derivation.hash, lines: derivation.lines.length, created: result.created, superseded: result.superseded, voided: result.voided, unchanged: result.unchanged, problems: derivation.problems, toFix: derivation.problems.length ? `Before the month can close: ${problemSummary(derivation.problems)}.` : 'Nothing stands in the way of closing the month.' }
+  // Who stands in the way of the close, by name, so the business office can open each one.
+  const blocking = new Map<string, Set<string>>()
+  for (const p of derivation.problems) if (p.residentId) blocking.set(p.residentId, (blocking.get(p.residentId) ?? new Set()).add(p.code))
+  const people = blocking.size ? await uow.tx.resident.findMany({ where: { id: { in: [...blocking.keys()] } }, select: { id: true, firstName: true, lastName: true }, orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }] }) : []
+  const worklist = people.map(r => ({ residentId: r.id, name: `${r.lastName}, ${r.firstName}`, fix: [...blocking.get(r.id)!].sort().map(code => (PROBLEM_FIX[code] ?? ['', 'check the resident'])[1]).join('; ') }))
+  return { worklist, periodId: period.id, hash: derivation.hash, lines: derivation.lines.length, created: result.created, superseded: result.superseded, voided: result.voided, unchanged: result.unchanged, problems: derivation.problems, toFix: derivation.problems.length ? `Before the month can close: ${problemSummary(derivation.problems)}.` : 'Nothing stands in the way of closing the month.' }
 }
 
 /** The charge hash a statement is issued against: the ids and hashes of its charges, in a fixed order. */
