@@ -1,7 +1,18 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { q, currentCommunity } from '../../lib/server';
-import { label, when } from '../../lib/format';
+import { label, when, quantity } from '../../lib/format';
+
+const VITAL_NAME: Record<string, string> = { systolic_bp: 'Blood pressure, upper', diastolic_bp: 'Blood pressure, lower', spo2: 'Oxygen saturation' };
+/** A reading as a nurse reads it: temperature and weight are stored metric and shown both ways. */
+const vital = (v: { kind: string; value: string; unit: string | null }) => {
+  const n = Number(v.value);
+  const shown = v.kind === 'temperature' ? `${quantity(v.value)} °C (${(n * 9 / 5 + 32).toFixed(1)} °F)`
+    : v.kind === 'weight' ? `${quantity(v.value)} kg (${(n / 0.45359237).toFixed(1)} lb)`
+      : v.kind === 'pain' ? `${quantity(v.value)} of 10`
+        : `${quantity(v.value)} ${String(v.unit ?? '').replace('mm[Hg]', 'mmHg').replace('/min', 'per minute')}`;
+  return `${VITAL_NAME[v.kind] ?? label(v.kind)}: ${shown}`;
+};
 import { NOTE_TYPES, VITAL_TYPES, NOT_FOR_ROLE } from '../../lib/clinical';
 import { Page, Section, Row, Empty, Meta, Title, Tabs } from '../../components/ui';
 import { ClinicalAction } from '../../components/ClinicalAction';
@@ -107,7 +118,7 @@ export default async function ChartPage({ params, searchParams }: { params: Prom
       {body && tab === 'vitals' ? (
         <>
           <Section title="Vital signs">
-            {body.vitalSigns.length ? body.vitalSigns.map((v: any) => <Row key={v.id}><Title>{label(v.kind)}: {v.value} {v.unit}</Title><Meta>{when(v.takenAt, tz)}</Meta></Row>) : <Empty>No readings yet.</Empty>}
+            {body.vitalSigns.length ? body.vitalSigns.map((v: any) => <Row key={v.id}><Title>{vital(v)}</Title><Meta>{when(v.takenAt, tz)}</Meta></Row>) : <Empty>No readings yet.</Empty>}
           </Section>
           <Section title="Intake" aside={<ClinicalAction op="intake.record" input={{ residentId: id }} fields={[{ name: 'kind', label: 'Type', type: 'select', required: true, options: [{ value: 'fluid', label: 'Fluid' }, { value: 'meal', label: 'Meal' }] }, { name: 'amountMl', label: 'Fluid (ml)', type: 'number' }, { name: 'percentEaten', label: 'Meal eaten (%)', type: 'number' }]}>Record intake</ClinicalAction>}>
             {body.intakeRecords.length ? body.intakeRecords.map((i: any) => <Row key={i.id}><Title>{label(i.kind)}{i.amountMl ? ` · ${i.amountMl} ml` : ''}{i.percentEaten !== null ? ` · ${i.percentEaten}%` : ''}</Title><Meta>{when(i.at, tz)}</Meta></Row>) : <Empty>No intake recorded.</Empty>}

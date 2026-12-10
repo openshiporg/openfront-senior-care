@@ -14,8 +14,8 @@ export const NOT_FOR_ROLE = (what: string) => `Your role doesn't include ${what}
 
 export const NOTE_TYPES = ['nursing', 'physician', 'social_services', 'therapy', 'dietary', 'activity', 'other'].map(v => ({ value: v, label: v.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) }));
 export const VITAL_TYPES = [
-  ['temperature', 'Temperature'], ['pulse', 'Pulse'], ['respirations', 'Respirations'], ['systolic_bp', 'Systolic BP'], ['diastolic_bp', 'Diastolic BP'],
-  ['spo2', 'SpO2'], ['weight', 'Weight'], ['pain', 'Pain 0-10'], ['blood_glucose', 'Blood glucose'],
+  ['temperature_f', 'Temperature (°F)'], ['temperature', 'Temperature (°C)'], ['pulse', 'Pulse (per minute)'], ['respirations', 'Respirations (per minute)'], ['systolic_bp', 'Blood pressure, upper (mmHg)'], ['diastolic_bp', 'Blood pressure, lower (mmHg)'],
+  ['spo2', 'Oxygen saturation (%)'], ['weight_lb', 'Weight (lb)'], ['weight', 'Weight (kg)'], ['pain', 'Pain 0-10'], ['blood_glucose', 'Blood glucose (mg/dL)'],
 ].map(([value, label]) => ({ value, label }));
 export const INCIDENT_TYPES = [
   ['fall', 'Fall'], ['medication_error', 'Medication error'], ['elopement', 'Elopement'], ['injury_unknown_source', 'Injury of unknown source'], ['alleged_abuse', 'Alleged abuse'],

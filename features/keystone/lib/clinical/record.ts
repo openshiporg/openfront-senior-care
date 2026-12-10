@@ -55,15 +55,23 @@ const VITAL_UNITS: Record<string, { unit: string; min: number; max: number }> = 
   weight: { unit: 'kg', min: 10, max: 400 }, pain: { unit: '{score}', min: 0, max: 10 }, blood_glucose: { unit: 'mg/dL', min: 10, max: 1500 },
 }
 
+const US_READINGS: Record<string, { kind: string; min: number; max: number; convert: (value: number) => number }> = {
+  temperature_f: { kind: 'temperature', min: 86, max: 113, convert: f => ((f - 32) * 5) / 9 },
+  weight_lb: { kind: 'weight', min: 22, max: 880, convert: lb => lb * 0.45359237 },
+}
+
 export async function recordVitals(uow: UnitOfWork, actor: Actor, input: { residentId: string; takenAt?: string | null; readings: { kind: string; value: string | number }[] }) {
   const resident = await residentFor(uow.tx, input.residentId)
   if (!Array.isArray(input.readings) || !input.readings.length) invalid('Add at least one reading.', 'readings')
   const takenAt = when(input.takenAt, 'takenAt', uow.now)
   const ids: string[] = []
   for (const reading of input.readings) {
-    const kind = oneOf(reading.kind, VITAL_KINDS, 'vital sign')
+    // Readings are stored in one unit per kind. A reading taken in Fahrenheit or pounds is converted here, once.
+    const taken = US_READINGS[String(reading.kind)]
+    const kind = oneOf(taken ? taken.kind : reading.kind, VITAL_KINDS, 'vital sign')
     const spec = VITAL_UNITS[kind]
-    const value = num(reading.value, kind, { min: spec.min, max: spec.max })
+    const typed = taken ? num(reading.value, String(reading.kind), { min: taken.min, max: taken.max }) : null
+    const value = typed === null ? num(reading.value, kind, { min: spec.min, max: spec.max }) : Math.round(taken!.convert(Number(typed)) * 100) / 100
     const row = await uow.tx.vitalSign.create({ data: { residentId: resident.id, communityId: resident.communityId, kind, value: String(value), unit: spec.unit, takenAt, recordedById: userOf(actor) } })
     ids.push(row.id)
   }
