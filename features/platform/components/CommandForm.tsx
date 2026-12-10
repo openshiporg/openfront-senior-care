@@ -141,7 +141,7 @@ export function CommandForm({ op, vars = {}, input = {}, wrap, shape, fields, ch
       {open ? (
         <form
           className={cn('grid w-full min-w-60 gap-3 rounded-md border bg-card p-3 text-left', wide ? 'max-w-3xl sm:grid-cols-2' : 'max-w-md')}
-          onChange={e => { const t = e.target as HTMLInputElement; if (t.name) setVals(v => ({ ...v, [t.name]: t.type === 'checkbox' ? String(t.checked) : t.value })); }}
+          onChange={e => { const t = e.target as unknown as HTMLInputElement; if (t.name) setVals(v => ({ ...v, [t.name]: t.type === 'checkbox' ? String(t.checked) : t.value })); }}
           onSubmit={e => { e.preventDefault(); submit(e.currentTarget); }}
         >
           {visible.map(f => f.type === 'heading' ? (
