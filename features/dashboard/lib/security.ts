@@ -22,10 +22,13 @@ export function safeErrorSummary(error: unknown): { message: string; codes: stri
 // Keystone codes whose messages are written for the person filling the form.
 const USER_FACING_CODES = new Set([
   'KS_VALIDATION_FAILURE', 'KS_USER_INPUT_ERROR', 'KS_ACCESS_DENIED', 'KS_EXTENSION_ERROR',
+  // The business rules' own refusals (features/keystone/lib/errors.ts): each message says what stopped the action and what to do.
+  'NOT_AUTHORIZED', 'NOT_FOUND', 'INVALID_INPUT', 'INVALID_TRANSITION', 'STALE_STATE', 'GUARD_FAILED', 'IN_PROGRESS',
+  'APPROVAL_REQUIRED', 'SELF_APPROVAL', 'APPROVAL_MISMATCH', 'PLACE_UNAVAILABLE', 'RATE_LIMITED',
 ]);
 // Anything that looks like database, driver or stack output stays server-side.
 const UNSAFE_DETAIL = /prisma|invocation|\bat\s+\S+\s*\(|\bat\s+\/|node_modules|postgres(ql)?:\/\/|\bSQL\b|ECONN|query engine|\.ts:\d+|\.js:\d+/i;
-const MAX_MESSAGE_LENGTH = 400;
+const MAX_MESSAGE_LENGTH = 600;
 
 function cleanMessage(message: string): string | null {
   // Keystone lists failures as "  - List.field: message"; keep only the message
