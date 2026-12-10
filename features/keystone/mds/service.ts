@@ -35,7 +35,7 @@ export const dateIn = (value: unknown, field: string) => {
 
 /* ---------------------------------------------------------------- reference data */
 
-/** Loads the MDS item-set template versions and the FY2026 PDPM tables and rates. Idempotent. */
+/** Loads the MDS item-set template versions and every shipped PDPM release (tables, rates, coinsurance). Idempotent: run it again after an upgrade to add a new fiscal year. */
 export async function loadMdsReference(uow: UnitOfWork, actor: Actor) {
   let templates = 0, versions = 0, rates = 0
   for (const [i, set] of ITEM_SETS.entries()) {
@@ -47,29 +47,67 @@ export async function loadMdsReference(uow: UnitOfWork, actor: Actor) {
     auditCreate(uow, actor, 'AssessmentTemplate', row.id, 'assessment_template.loaded', { code: MDS_TEMPLATE_CODE, itemSetVersion: set.itemSetVersion })
     templates += 1
   }
-  let version = await uow.tx.pdpmMappingVersion.findUnique({ where: { code: T.PDPM_VERSION } })
-  if (!version) {
-    const tables = { ptCmi: T.PT_CMI, otCmi: T.OT_CMI, slpCmi: T.SLP_CMI, nursingCmi: T.NURSING_CMI, ntaCmi: T.NTA_CMI, ntaPoints: T.NTA_POINTS, icdCategory: T.ICD_CATEGORY_STARTER, nursingHippsOrder: T.NURSING_HIPPS_ORDER }
-    version = await uow.tx.pdpmMappingVersion.create({
-      data: { code: T.PDPM_VERSION, effectiveFrom: day(T.PDPM_EFFECTIVE_FROM), effectiveTo: day(T.PDPM_EFFECTIVE_TO), tables: tables as never, sourceNote: T.HIPPS_SOURCE_NOTE, verifyNote: [T.PDPM_VERIFY_NOTE, T.VPD_VERIFY_NOTE, T.ICD_VERIFY_NOTE].join(' '), status: 'active' },
-    })
-    auditCreate(uow, actor, 'PdpmMappingVersion', version.id, 'pdpm.mapping_loaded', { code: T.PDPM_VERSION })
-    versions += 1
-  }
-  const rows: { component: string; geography: string; rate: string; laborShare?: string; sourceNote: string; verifyNote: string }[] = [
-    ...Object.entries(T.UNADJUSTED_URBAN).map(([k, v]) => ({ component: k === 'nonCaseMix' ? 'non_case_mix' : k, geography: 'urban', rate: v, laborShare: T.LABOR_SHARE[k as keyof typeof T.LABOR_SHARE], sourceNote: 'FY2026 unadjusted federal per diem, urban (RESEARCH §8.2).', verifyNote: `${T.PDPM_VERIFY_NOTE} ${T.LABOR_SHARE_VERIFY}` })),
-    { component: 'snf_coinsurance', geography: 'national', rate: T.SNF_COINSURANCE_2026, sourceNote: 'SNF coinsurance per day, days 21-100 (calendar year 2026).', verifyNote: T.COINSURANCE_VERIFY },
-    { component: 'wage_index', geography: 'cbsa_17460', rate: '1.0000', sourceNote: 'Starting CBSA wage index for the community; a person replaces it with the published figure.', verifyNote: 'Replace with the FY2026 SNF PPS wage index for the community CBSA.' },
-  ]
-  for (const r of rows) {
-    const exists = await uow.tx.referenceRate.findFirst({ where: { component: r.component, geography: r.geography, effectiveFrom: day(T.PDPM_EFFECTIVE_FROM) } })
-    if (exists) continue
-    const effectiveTo = r.component === 'snf_coinsurance' ? day('2026-12-31') : day(T.PDPM_EFFECTIVE_TO)
-    const row = await uow.tx.referenceRate.create({ data: { mappingVersionId: version.id, component: r.component, geography: r.geography, rate: r.rate, laborShare: r.laborShare ?? null, effectiveFrom: day(T.PDPM_EFFECTIVE_FROM), effectiveTo, sourceNote: r.sourceNote, verifyNote: r.verifyNote } })
-    auditCreate(uow, actor, 'ReferenceRate', row.id, 'reference_rate.loaded', { component: r.component, geography: r.geography, rate: r.rate })
+  // One mapping version and one set of rate rows per CMS release (pdpm/tables.ts). Rows already there are left alone: a rate never changes.
+  const tables = { ptCmi: T.PT_CMI, otCmi: T.OT_CMI, slpCmi: T.SLP_CMI, nursingCmi: T.NURSING_CMI, ntaCmi: T.NTA_CMI, ntaPoints: T.NTA_POINTS, icdCategory: T.ICD_CATEGORY_STARTER, nursingHippsOrder: T.NURSING_HIPPS_ORDER }
+  const write = async (versionId: string | null, r: { component: string; geography: string; rate: string; laborShare?: string; effectiveFrom: string; effectiveTo: string; sourceNote: string; verifyNote: string }) => {
+    const exists = await uow.tx.referenceRate.findFirst({ where: { component: r.component, geography: r.geography, effectiveFrom: day(r.effectiveFrom) } })
+    if (exists) return
+    const row = await uow.tx.referenceRate.create({ data: { mappingVersionId: versionId, component: r.component, geography: r.geography, rate: r.rate, laborShare: r.laborShare ?? null, effectiveFrom: day(r.effectiveFrom), effectiveTo: day(r.effectiveTo), sourceNote: r.sourceNote, verifyNote: r.verifyNote } })
+    auditCreate(uow, actor, 'ReferenceRate', row.id, 'reference_rate.loaded', { component: r.component, geography: r.geography, rate: r.rate, effectiveFrom: r.effectiveFrom })
     rates += 1
   }
+  let firstVersionId: string | null = null
+  for (const release of T.PDPM_RELEASES) {
+    let version = await uow.tx.pdpmMappingVersion.findUnique({ where: { code: release.code } })
+    if (!version) {
+      version = await uow.tx.pdpmMappingVersion.create({
+        data: { code: release.code, effectiveFrom: day(release.effectiveFrom), effectiveTo: day(release.effectiveTo), tables: tables as never, sourceNote: T.HIPPS_SOURCE_NOTE, verifyNote: [release.verifyNote, T.VPD_VERIFY_NOTE, T.ICD_VERIFY_NOTE].join(' '), status: 'active' },
+      })
+      auditCreate(uow, actor, 'PdpmMappingVersion', version.id, 'pdpm.mapping_loaded', { code: release.code })
+      versions += 1
+    }
+    firstVersionId ??= version.id
+    for (const [geography, set] of [['urban', release.urban], ['rural', release.rural]] as const) {
+      if (!set) continue
+      for (const [k, v] of Object.entries(set)) {
+        await write(version.id, { component: k === 'nonCaseMix' ? 'non_case_mix' : k, geography, rate: v, laborShare: release.laborShare, effectiveFrom: release.effectiveFrom, effectiveTo: release.effectiveTo, sourceNote: release.sourceNote, verifyNote: release.verifyNote })
+      }
+    }
+  }
+  for (const c of T.SNF_COINSURANCE) await write(firstVersionId, { component: 'snf_coinsurance', geography: 'national', rate: c.rate, effectiveFrom: c.effectiveFrom, effectiveTo: c.effectiveTo, sourceNote: c.sourceNote, verifyNote: c.verifyNote })
+  // The starting wage index of the first release: 1.0000 until a person records the published figure (setWageIndex).
+  const first = T.PDPM_RELEASES[0]
+  await write(firstVersionId, { component: 'wage_index', geography: 'cbsa_17460', rate: '1.0000', effectiveFrom: first.effectiveFrom, effectiveTo: first.effectiveTo, sourceNote: 'Starting CBSA wage index for the community; a person replaces it with the published figure.', verifyNote: 'Replace with the SNF PPS wage index for the community CBSA.' })
   return { templates, versions, rates }
+}
+
+/**
+ * Records the SNF PPS wage index of the community's CBSA for the fiscal year that covers `effectiveFrom`, and points the
+ * community at that CBSA. Rates are never edited: a corrected figure is a new row and the newest row wins.
+ */
+export async function setWageIndex(uow: UnitOfWork, actor: Actor, input: { communityId: unknown; cbsa: unknown; rate: unknown; effectiveFrom?: unknown; sourceNote: unknown }) {
+  const cbsa = String(input.cbsa ?? '').trim().replace(/^cbsa_/, '')
+  if (!/^\d{5}$/.test(cbsa)) fail('The CBSA is a 5-digit code, like 18140.', 'cbsa')
+  const rate = String(input.rate ?? '').trim()
+  if (!/^\d\.\d{1,4}$/.test(rate) || Number(rate) < 0.3 || Number(rate) > 2.5) fail('The wage index is a figure like 0.9471.', 'rate')
+  const source = String(input.sourceNote ?? '').trim()
+  if (source.length < 5) fail('Say where the figure comes from (the CMS wage index table and year).', 'sourceNote')
+  const community = await uow.tx.community.findUnique({ where: { id: String(input.communityId ?? '') }, select: { id: true, identifiers: true, timeZone: true } })
+  if (!community) throw new DomainError(Codes.NOT_FOUND, 'Community not found.')
+  const from = input.effectiveFrom ? dateIn(input.effectiveFrom, 'effectiveFrom') : (T.releaseOn(iso(uow.now)!)?.effectiveFrom ?? iso(uow.now)!)
+  const release = T.releaseOn(from)
+  if (!release) fail('No PDPM release is loaded for that date. Load the CMS rates first.', 'effectiveFrom')
+  const version = await uow.tx.pdpmMappingVersion.findUnique({ where: { code: release!.code } })
+  if (!version) guard(`Load the ${release!.code} rates first.`, 'release_not_loaded')
+  const geography = `cbsa_${cbsa}`
+  const row = await uow.tx.referenceRate.create({ data: { mappingVersionId: version!.id, component: 'wage_index', geography, rate: Number(rate).toFixed(4), effectiveFrom: day(from), effectiveTo: day(release!.effectiveTo), sourceNote: source.slice(0, 500), verifyNote: '' } })
+  auditCreate(uow, actor, 'ReferenceRate', row.id, 'reference_rate.wage_index_set', { geography, rate: Number(rate).toFixed(4), effectiveFrom: from, release: release!.code })
+  const ids = (community.identifiers ?? {}) as Record<string, unknown>
+  if (ids.cbsa !== geography) {
+    await uow.tx.community.update({ where: { id: community.id }, data: { identifiers: { ...ids, cbsa: geography } as never } })
+    uow.audit({ eventType: 'community.cbsa_set', entityType: 'Community', entityId: community.id, actorUserId: actorUserId(actor), before: { cbsa: ids.cbsa ?? null }, after: { cbsa: geography } })
+  }
+  return { rateId: row.id, geography, rate: Number(rate).toFixed(4), effectiveFrom: from, effectiveTo: release!.effectiveTo, release: release!.code }
 }
 
 async function itemSetRow(tx: Tx, ard: string) {

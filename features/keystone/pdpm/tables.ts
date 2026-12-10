@@ -94,4 +94,29 @@ export const ICD_VERIFY_NOTE = 'Starter ICD-10-CM -> clinical category map; repl
 
 /** SNF coinsurance per day, days 21-100 of a benefit period, calendar year 2026 (one-eighth of the $1,736 inpatient deductible). */
 export const SNF_COINSURANCE_2026 = '217.00'
+/**
+ * Every CMS release the product ships, oldest first. A new fiscal year is one more entry here; `loadMdsReference` writes the rows
+ * that are missing (rates never change once written). FY2027 figures are the CORRECTED tables (correction notice of 30 Sep 2026 to
+ * the final rule CMS-1843-F, 91 FR 48588): Table 3 urban, Table 4 rural, labor-related share 72.0%. The case-mix indexes did not change.
+ */
+export type PdpmRateSet = { pt: string; ot: string; slp: string; nursing: string; nta: string; nonCaseMix: string }
+export type PdpmRelease = { code: string; effectiveFrom: string; effectiveTo: string; urban: PdpmRateSet; rural?: PdpmRateSet; laborShare: string; sourceNote: string; verifyNote: string }
+export const PDPM_RELEASES: readonly PdpmRelease[] = [
+  { code: PDPM_VERSION, effectiveFrom: PDPM_EFFECTIVE_FROM, effectiveTo: PDPM_EFFECTIVE_TO, urban: UNADJUSTED_URBAN, laborShare: LABOR_SHARE.pt, sourceNote: 'FY2026 unadjusted federal per diem, urban (RESEARCH §8.2).', verifyNote: `${PDPM_VERIFY_NOTE} ${LABOR_SHARE_VERIFY}` },
+  {
+    code: 'FY2027', effectiveFrom: '2026-10-01', effectiveTo: '2027-09-30',
+    urban: { pt: '77.45', ot: '72.10', slp: '28.92', nursing: '135.01', nta: '101.86', nonCaseMix: '120.90' },
+    rural: { pt: '88.30', ot: '81.10', slp: '36.44', nursing: '128.99', nta: '97.32', nonCaseMix: '123.14' },
+    laborShare: '0.720',
+    sourceNote: 'FY2027 unadjusted federal per diem as corrected (CMS-1843-F, 91 FR 48588, Tables 3 and 4; correction notice of 30 Sep 2026).',
+    verifyNote: 'FY2027 rates and the 72.0% labor-related share were transcribed from the CMS correction notice and checked against its case-mix adjusted tables (urban TA 1.45 = $112.30, ES3 3.84 = $518.44; rural TF 1.52 = $134.22). Re-check against the Federal Register before the first live claim.',
+  },
+]
+export const releaseOn = (date: string) => PDPM_RELEASES.find(r => r.effectiveFrom <= date && date <= r.effectiveTo) ?? null
+
+/** SNF coinsurance per day (days 21-100), one row per calendar year. The first row starts with the first PDPM release so no month is uncovered. */
+export const SNF_COINSURANCE: readonly { effectiveFrom: string; effectiveTo: string; rate: string; sourceNote: string; verifyNote: string }[] = [
+  { effectiveFrom: PDPM_EFFECTIVE_FROM, effectiveTo: '2026-12-31', rate: SNF_COINSURANCE_2026, sourceNote: 'SNF coinsurance per day, days 21-100 (calendar year 2026).', verifyNote: 'Sourced: CMS MLN MM14279 and Federal Register 2025-20249 (CY 2026: $217.00/day). A new calendar year is a new ReferenceRate row.' },
+  { effectiveFrom: '2027-01-01', effectiveTo: '2027-12-31', rate: '222.00', sourceNote: 'SNF coinsurance per day, days 21-100 (calendar year 2027).', verifyNote: 'Sourced: CMS fact sheet of 17 Nov 2026 on the 2027 Medicare deductibles (CY 2027: $222.00/day). Re-check against the Federal Register notice.' },
+]
 export const COINSURANCE_VERIFY = 'Sourced: CMS MLN MM14279 and Federal Register 2025-20249 (CY 2026: $217.00/day). A new calendar year is a new ReferenceRate row.'

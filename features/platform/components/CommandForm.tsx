@@ -39,6 +39,14 @@ const SHAPES: Record<string, (v: Record<string, any>) => Record<string, any>> = 
     const times = String(med?.times ?? '').split(/[,\s]+/).map(t => t.trim()).filter(Boolean).map(t => (/^\d:\d\d$/.test(t) ? `0${t}` : t));
     return { ...rest, summary: rest.summary || `${med?.drugName ?? ''} ${med?.dose ?? ''} ${med?.doseUnit ?? ''}`.trim(), medication: { drugName: med?.drugName, dose: med?.dose, doseUnit: med?.doseUnit, route: med?.route, prn: Boolean(med?.prn), prnReason: med?.prnReason, prnMinIntervalMinutes: med?.prnMinIntervalMinutes, times: med?.prn ? [] : times, controlled: Boolean(med?.controlled) } };
   },
+  // One correction: take back a recorded event, or add one that was missed, with the reason.
+  correction: v => {
+    const { what, voidsEventId, kind, effectiveAt, toBedId, toApartmentId, leaveKind, holdElected, holdPaidBy, ...rest } = v;
+    const event = what === 'void'
+      ? { kind: 'correction', effectiveAt: effectiveAt ?? new Date().toISOString(), voidsEventId }
+      : { kind, effectiveAt, toBedId, toApartmentId, ...(kind === 'leave_start' ? { leaveKind: leaveKind || 'hospital', holdElected: Boolean(holdElected), holdPaidBy: holdElected ? holdPaidBy || 'private' : null } : {}) };
+    return { ...rest, events: [event] };
+  },
   tourSlot: v => ({ slots: [{ startsAt: v.startsAt, minutes: v.minutes, capacity: v.capacity, kind: v.kind }] }),
 };
 
@@ -65,7 +73,7 @@ function mergeDeep(target: Record<string, any>, path: string, value: Record<stri
  * `input`) go under `wrap` when the command takes one JSON input, otherwise they are the variables. The idempotency key is made once
  * per intent and kept until the command succeeds, so a retry after a lost reply does not act twice.
  */
-export function CommandForm({ op, vars = {}, input = {}, wrap, shape, fields, children, paths, submitLabel = 'Save', open: startOpen = false, wide, goTo, result, confirm, className }: {
+export function CommandForm({ op, vars = {}, input = {}, wrap, shape, fields, children, paths, submitLabel = 'Save', open: startOpen = false, wide, goTo, result, says, confirm, className }: {
   op: string; vars?: Record<string, unknown>; input?: Record<string, unknown>; wrap?: string; shape?: keyof typeof SHAPES & string; fields: FormField[];
   /** The button that opens the form. Leave out with `open` for a form that is always shown. */
   children?: React.ReactNode; paths?: string[]; submitLabel?: string; open?: boolean; wide?: boolean;
@@ -73,6 +81,8 @@ export function CommandForm({ op, vars = {}, input = {}, wrap, shape, fields, ch
   goTo?: string;
   /** Show one value from the result (a link to copy) and keep the form open. */
   result?: { key: string; label: string; origin?: boolean };
+  /** What to say when it works, by the result's `status` (for a command that may only ask for approval). */
+  says?: Record<string, string>;
   /** Asked before the command runs. */
   confirm?: string;
   className?: string;
@@ -80,6 +90,7 @@ export function CommandForm({ op, vars = {}, input = {}, wrap, shape, fields, ch
   const router = useRouter();
   const [pending, start] = React.useTransition();
   const [error, setError] = React.useState('');
+  const [said, setSaid] = React.useState('');
   const [open, setOpen] = React.useState(startOpen);
   const [shown, setShown] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
@@ -92,6 +103,7 @@ export function CommandForm({ op, vars = {}, input = {}, wrap, shape, fields, ch
 
   const submit = (form: HTMLFormElement) => {
     setError('');
+    setSaid('');
     const data = new FormData(form);
     const out: Record<string, any> = { ...input };
     for (const f of visible) {
@@ -128,7 +140,9 @@ export function CommandForm({ op, vars = {}, input = {}, wrap, shape, fields, ch
         return;
       }
       if (goTo) { router.push(goTo.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(String(got[k] ?? '')))); return; }
-      if (!startOpen) setOpen(false);
+      const say = says?.[String(got.status ?? '')] ?? '';
+      setSaid(say);
+      if (!startOpen && !say) setOpen(false);
       form.reset();
       setVals(initial);
       router.refresh();
@@ -177,6 +191,7 @@ export function CommandForm({ op, vars = {}, input = {}, wrap, shape, fields, ch
             {children ? <button type="button" className="text-xs underline" onClick={() => setOpen(false)}>Cancel</button> : null}
           </div>
           {error ? <span role="alert" className={cn('break-words text-xs text-red-600', wide && 'sm:col-span-2')}>{error}</span> : null}
+          {said ? <span role="status" className={cn('break-words text-xs text-muted-foreground', wide && 'sm:col-span-2')}>{said}</span> : null}
           {shown !== null ? (
             <div className={cn('grid gap-1 text-xs', wide && 'sm:col-span-2')}>
               {shown ? (

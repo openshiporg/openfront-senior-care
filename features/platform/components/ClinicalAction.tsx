@@ -20,8 +20,8 @@ const inputClass = 'h-8 w-full min-w-0 rounded-md border bg-background px-2 text
  */
 export function ClinicalAction({ op, input = {}, children, fields, confirm, className, onDone, wrap }: {
   op: string; input?: Record<string, unknown>; children: React.ReactNode; fields?: Field[]; confirm?: string; className?: string; onDone?: (data: unknown) => void;
-  /** 'vitals': the form's kind and value become one entry of `readings`. */
-  wrap?: 'vitals';
+  /** 'vitals': the form's kind and value become one entry of `readings`. 'answers': the form's fields become `answers`. */
+  wrap?: 'vitals' | 'answers';
 }) {
   const router = useRouter();
   const [pending, start] = React.useTransition();
@@ -36,6 +36,7 @@ export function ClinicalAction({ op, input = {}, children, fields, confirm, clas
       const { kind, value, ...rest } = payload;
       payload = { ...rest, readings: [{ kind, value }] };
     }
+    if (wrap === 'answers') payload = { ...input, answers: extra };
     const body = JSON.stringify(payload);
     if (key.current?.body !== body) key.current = { key: newKey(op), body };
     const idempotencyKey = key.current.key;

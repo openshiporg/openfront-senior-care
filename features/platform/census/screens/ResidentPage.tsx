@@ -176,6 +176,20 @@ export default async function ResidentPage({ params, searchParams }: { params: P
                 { name: 'pronouncedBy', label: 'Pronounced by', required: true, placeholder: 'Dr. Patel' },
               ]}>Record a death</CommandForm>
             ) : null}
+            {canMove ? (
+              <CommandForm op="correctCensus" wrap="input" shape="correction" input={{ stayId: stay.id, expectedStayVersion: stay.version }} paths={here} submitLabel="Correct"
+                says={{ applied: 'Corrected.', approval_requested: 'That day is signed off, so the correction is waiting on Approvals for a second person.' }}
+                fields={[
+                  { name: 'what', label: 'What went wrong', type: 'select', required: true, defaultValue: 'void', options: [{ value: 'void', label: 'Something was recorded that did not happen' }, { value: 'late', label: 'Something happened and was not recorded' }] },
+                  { name: 'voidsEventId', label: 'Take back', type: 'select', required: true, showWhen: { field: 'what', in: ['void'] }, options: stay.events.filter(e => ['room_change', 'leave_start', 'hold_release', 'leave_end'].includes(e.kind)).map(e => ({ value: e.id, label: `#${e.seq} ${eventText(e)} · ${when(e.effectiveAt, tz)}` })) },
+                  { name: 'kind', label: 'What happened', type: 'select', required: true, showWhen: { field: 'what', in: ['late'] }, options: [{ value: 'room_change', label: 'Moved room' }, { value: 'leave_start', label: 'Went on leave' }, { value: 'leave_end', label: 'Came back from leave' }, { value: 'hold_release', label: 'Bed hold released' }] },
+                  { name: 'effectiveAt', label: 'When it happened', type: 'datetime', required: true, showWhen: { field: 'what', in: ['late'] } },
+                  { name: 'place', label: 'Moved to', type: 'select', spread: true, showWhen: { field: 'kind', in: ['room_change'] }, options: places },
+                  { name: 'leaveKind', label: 'Kind of leave', type: 'select', showWhen: { field: 'kind', in: ['leave_start'] }, defaultValue: 'hospital', options: [{ value: 'hospital', label: 'Hospital' }, { value: 'therapeutic', label: 'Therapeutic (home visit)' }, { value: 'other', label: 'Other' }] },
+                  { name: 'holdElected', label: 'The bed was held', type: 'checkbox', defaultValue: 'true', showWhen: { field: 'kind', in: ['leave_start'] } },
+                  { name: 'reason', label: 'Why this is being corrected', required: true, hint: 'At least 10 characters. A signed-off day needs a second person to approve.' },
+                ]}>Correct the census</CommandForm>
+            ) : null}
           </div>
         </Section>
       ) : null}
@@ -293,7 +307,7 @@ export default async function ResidentPage({ params, searchParams }: { params: P
           </div>
         </Section>
       ) : null}
-      {stay && deposits && stay.coverage.some(c => c.payer?.kind === 'medicaid') ? (
+      {stay && deposits && stay.coverage.some(c => !c.endDate && ['medicaid_ffs', 'medicaid_mco'].includes(c.payer?.kind ?? '')) ? (
         <Section title="Medicaid patient liability">
           <div className="flex flex-wrap items-start gap-3">
             <BillingAction op="medicaid.record" input={{ stayId: stay.id }} fields={[
@@ -302,6 +316,13 @@ export default async function ResidentPage({ params, searchParams }: { params: P
               { name: 'noticeReceivedOn', label: 'Notice received on', type: 'date' },
               { name: 'note', label: 'Note' },
             ]}>Record one month</BillingAction>
+            <BillingAction op="liability_schedule.record" input={{ residentId: r.id, stayId: stay.id }} says="Schedule recorded from {effectiveFrom}. Each month's patient liability charge now uses it." fields={[
+              { name: 'monthlyAmountMinor', label: 'Monthly patient liability', type: 'money', required: true },
+              { name: 'personalNeedsAllowanceMinor', label: 'Personal needs allowance', type: 'money', required: true },
+              { name: 'effectiveFrom', label: 'Effective from', type: 'date', required: true },
+              { name: 'note', label: 'Notice reference' },
+            ]}>Record the standing liability</BillingAction>
+            <Meta>The standing liability is charged every month until a new determination replaces it. A single month recorded here overrides it for that month.</Meta>
           </div>
         </Section>
       ) : null}

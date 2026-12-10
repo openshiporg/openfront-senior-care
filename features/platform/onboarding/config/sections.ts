@@ -49,7 +49,7 @@ export const SETUP_SECTIONS = [
     field: 'loadMdsSetup',
     items: [
       'MDS 3.0 item sets V1.19.1 and V1.20.1, chosen by the assessment reference date',
-      'FY2026 PDPM case-mix tables and unadjusted federal rates, CY2026 SNF coinsurance ($217.00)',
+      'FY2026 and FY2027 PDPM tables and unadjusted federal rates, SNF coinsurance for 2026 ($217.00) and 2027 ($222.00)',
       '12 Medicare Part A residents in Birch with completed 5-day assessments and their PDPM classification',
     ],
   },

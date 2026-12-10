@@ -34,7 +34,7 @@ export async function loadMedicareInput(tx: Tx, communityId: string, month: stri
     }),
     tx.pdpmClassification.findMany({ where: { residentId: { in: residentIds }, status: 'current', effectiveFrom: { lte: day(monthEndDate) } }, select: { id: true, residentId: true, stayId: true, effectiveFrom: true, hipps: true, cmi: true, groups: true } }),
     tx.priorSnfDaysObservation.findMany({ where: { residentId: { in: residentIds } }, orderBy: [{ asOf: 'desc' }, { createdAt: 'desc' }], select: { residentId: true, daysUsed: true, asOf: true } }),
-    tx.referenceRate.findMany({ where: { effectiveFrom: { lte: day(month) }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: day(month) } }] }, orderBy: { effectiveFrom: 'desc' }, include: { mappingVersion: { select: { code: true } } } }),
+    tx.referenceRate.findMany({ where: { effectiveFrom: { lte: day(month) }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: day(month) } }] }, orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }], include: { mappingVersion: { select: { code: true } } } }),
     tx.community.findUnique({ where: { id: communityId }, select: { identifiers: true } }),
   ])
 
