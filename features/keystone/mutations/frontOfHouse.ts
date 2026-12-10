@@ -1,6 +1,6 @@
 import { endReservation, markPlaceReady, recomputeAvailability, reservePlace, setPlaceService, type ReserveInput } from '../lib/places'
 import { addToWaitlist, cancelTourWithToken, viewTourByToken, logSalesActivity, moveLead, moveReferral, moveTour, offerWaitlistPlace, recordInquiry, recordReferral, requestTour, scheduleTour, resolveWaitlistOffer, submitInquiry, type InquiryInput } from '../lib/sales'
-import { joinWaitlist, movePublishedPrice, openTourSlots, setStorefrontPublished, storefrontCommunity } from '../lib/storefront'
+import { closeTourSlot, joinWaitlist, movePublishedPrice, openTourSlots, setStorefrontPublished, storefrontCommunity } from '../lib/storefront'
 import { portalCalendar, portalDocuments, portalPayments, portalResidents, portalStatements, portalTrustBalance, portalUpdates } from '../lib/portalReads'
 import { portalPay } from '../billing/portalPay'
 import { minorOf } from '../lib/money'
@@ -107,6 +107,9 @@ export const scheduleTourMutation = (_: unknown, args: { leadId: string; slotId:
 export const openTourSlotsMutation = (_: unknown, args: { communityId: string; slots: { startsAt: string; minutes: number; capacity: number; kind: 'in_person' | 'virtual' | 'either'; hostId?: string | null }[]; idempotencyKey: string }, context: Ctx) =>
   runDomain(context, args, { name: 'sales.tour_slots', permissions: ['canManageSales'], community: async () => args.communityId }, (uow, actor) =>
     openTourSlots(uow, actor, { communityId: args.communityId, slots: (args.slots ?? []).map(slot => ({ ...slot, startsAt: date(slot.startsAt, 'startsAt') })) }))
+
+export const closeTourSlotMutation = (_: unknown, args: { slotId: string; idempotencyKey: string }, context: Ctx) =>
+  runDomain(context, args, { name: 'sales.tour_slot_close', permissions: ['canManageSales'], community: async tx => (await tx.tourSlot.findUnique({ where: { id: args.slotId }, select: { communityId: true } }))?.communityId ?? null }, (uow, actor) => closeTourSlot(uow, actor, args))
 
 export const setStorefrontPublishedMutation = (_: unknown, args: { communityId: string; published: boolean; idempotencyKey: string }, context: Ctx) =>
   runDomain(context, args, { name: 'storefront.publish', permissions: ['canManageStorefront'], humanOnly: true, community: async () => args.communityId }, (uow, actor) => setStorefrontPublished(uow, actor, args))

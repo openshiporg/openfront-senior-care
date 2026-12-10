@@ -116,3 +116,15 @@ export async function openTourSlots(uow: UnitOfWork, actor: Actor, input: { comm
   }
   return { created }
 }
+
+/** Staff: take back a tour time nobody has booked. A time with a booking stays: cancel or move the tour first. */
+export async function closeTourSlot(uow: UnitOfWork, actor: Actor, input: { slotId: string }) {
+  const slot = await uow.tx.tourSlot.findUnique({ where: { id: input.slotId }, select: { id: true, startsAt: true, capacity: true, tours: { select: { status: true } } } })
+  if (!slot) throw new DomainError(Codes.NOT_FOUND, 'Tour time not found.')
+  await lockRow(uow.tx, 'TourSlot', slot.id)
+  if (slot.tours.some(tour => tour.status === 'requested' || tour.status === 'confirmed')) throw new DomainError(Codes.GUARD_FAILED, 'A family has booked this time. Cancel or move their tour first.', { reason: 'slot_booked' })
+  if (slot.tours.length) throw new DomainError(Codes.GUARD_FAILED, 'This time has past bookings on record, so it stays.', { reason: 'slot_has_history' })
+  await uow.tx.tourSlot.delete({ where: { id: slot.id } })
+  uow.audit({ eventType: 'tour_slot.closed', entityType: 'TourSlot', entityId: slot.id, actorUserId: actor.kind === 'user' ? actor.userId : null, before: { startsAt: slot.startsAt, capacity: slot.capacity } })
+  return { slotId: slot.id, closed: true }
+}

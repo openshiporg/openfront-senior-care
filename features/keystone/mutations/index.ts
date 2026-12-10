@@ -90,6 +90,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         joinWaitlist(input: JSON!): JSON
         recordReferral(input: JSON!, idempotencyKey: String!): JSON
         openTourSlots(communityId: ID!, slots: JSON!, idempotencyKey: String!): JSON
+        closeTourSlot(slotId: ID!, idempotencyKey: String!): JSON
         scheduleTour(leadId: ID!, slotId: ID!, kind: String!, notes: String, idempotencyKey: String!): JSON
         setStorefrontPublished(communityId: ID!, published: Boolean!, idempotencyKey: String!): JSON
         movePublishedPrice(priceId: ID!, to: String!, expectedVersion: Int!, idempotencyKey: String!): JSON
@@ -187,6 +188,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         joinWaitlist: op(front.joinWaitlistMutation),
         recordReferral: op(front.recordReferralMutation),
         openTourSlots: op(front.openTourSlotsMutation),
+        closeTourSlot: op(front.closeTourSlotMutation),
         scheduleTour: op(front.scheduleTourMutation),
         setStorefrontPublished: op(front.setStorefrontPublishedMutation),
         movePublishedPrice: op(front.movePublishedPriceMutation),

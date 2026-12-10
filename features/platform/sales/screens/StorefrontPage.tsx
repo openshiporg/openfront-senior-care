@@ -91,7 +91,7 @@ export default async function StorefrontPage({ searchParams }: { searchParams?: 
       </Section>
       <Section title="Tour times" aside={canSell ? (
         <CommandForm op="openTourSlots" vars={{ communityId: community.id }} shape="tourSlot" paths={[...paths, `/${community.slug}/tour`]} submitLabel="Open this time" fields={[
-          { name: 'startsAt', label: 'Starts', type: 'datetime', required: true },
+          { name: 'startsAt', label: 'Starts', type: 'datetime', required: true, hint: 'In the time shown on this computer.' },
           { name: 'minutes', label: 'Length (minutes)', type: 'number', required: true, defaultValue: '45' },
           { name: 'capacity', label: 'How many families', type: 'number', required: true, defaultValue: '2' },
           { name: 'kind', label: 'Kind', type: 'select', required: true, defaultValue: 'either', options: [{ value: 'either', label: 'In person or virtual' }, { value: 'in_person', label: 'In person only' }, { value: 'virtual', label: 'Virtual only' }] },
@@ -105,6 +105,7 @@ export default async function StorefrontPage({ searchParams }: { searchParams?: 
                 <Title status={booked >= s.capacity ? 'reserved' : 'available'} statusText={booked >= s.capacity ? 'Full' : `${s.capacity - booked} open`}>{when(s.startsAt, tz)}</Title>
                 <Meta>{label(s.kind)} · {booked} of {s.capacity} booked</Meta>
               </div>
+              {canSell && !s.tours.length ? <ActionButton op="closeTourSlot" vars={{ slotId: s.id }} paths={[...paths, `/${community.slug}/tour`]} confirm={`Take back the tour time on ${when(s.startsAt, tz)}? Families will no longer be able to book it.`}>Take back</ActionButton> : null}
             </Row>
           );
         }) : <Empty>No tour times ahead.</Empty>}

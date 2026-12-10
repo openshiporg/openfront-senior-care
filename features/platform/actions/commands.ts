@@ -44,6 +44,7 @@ const OPS: Record<string, Record<string, string>> = {
   addRepresentative: { residentId: 'ID!', input: 'JSON!' },
   recordReferral: { input: 'JSON!' },
   openTourSlots: { communityId: 'ID!', slots: 'JSON!' },
+  closeTourSlot: { slotId: 'ID!' },
   scheduleTour: { leadId: 'ID!', slotId: 'ID!', kind: 'String!', notes: 'String' },
   setStorefrontPublished: { communityId: 'ID!', published: 'Boolean!' },
   movePublishedPrice: { priceId: 'ID!', to: 'String!', expectedVersion: 'Int!' },
