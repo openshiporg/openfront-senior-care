@@ -146,7 +146,7 @@ export async function medicationColleagues(_root: unknown, args: { communityId: 
 }
 
 /**
- * Who is on each open controlled-drug count. Colleagues' user records are not readable by a floor nurse, so the count
+ * Who is on each recent controlled-drug count. Colleagues' user records are not readable by a floor nurse, so the count
  * screen asks here for the two names and whether the caller is one of them.
  */
 export async function openShiftCounts(_root: unknown, args: { communityId: string }, context: Ctx) {
@@ -155,7 +155,7 @@ export async function openShiftCounts(_root: unknown, args: { communityId: strin
   requirePermission(actor, 'canAdministerMeds', 'canResolveCountDiscrepancy')
   const rows = await context.prisma.$transaction(async (tx: any) => {
     await assertCommunityAccess(tx, actor, args.communityId)
-    return tx.shiftCount.findMany({ where: { communityId: args.communityId, status: 'open' }, take: 50, select: { id: true, outgoingId: true, incomingId: true, outgoing: { select: { name: true } }, incoming: { select: { name: true } } } })
+    return tx.shiftCount.findMany({ where: { communityId: args.communityId }, orderBy: { startedAt: 'desc' }, take: 20, select: { id: true, outgoingId: true, incomingId: true, outgoing: { select: { name: true } }, incoming: { select: { name: true } } } })
   }, { timeout: 15_000 })
   return rows.map((row: any) => ({ id: row.id, outgoing: row.outgoing?.name ?? null, incoming: row.incoming?.name ?? null, mine: row.outgoingId === actor.userId ? 'outgoing' : row.incomingId === actor.userId ? 'incoming' : null }))
 }
