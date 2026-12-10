@@ -5,9 +5,10 @@ import { Page, Section, Row, Empty, Meta, Title, CommunityTabs } from '../../com
 import { ClinicalAction } from '../../components/ClinicalAction';
 
 /** A controlled or counted dose names its supply and witness. A supply under an open count discrepancy refuses routine doses; an emergency dose needs a reason and tells the DON (SM §9.5). */
-const SUPPLY_FIELDS = [
-  { name: 'supplyId', label: 'Supply (id)', required: true },
-  { name: 'witnessId', label: 'Witness (user id)' },
+type Option = { value: string; label: string };
+const supplyFields = (supplies: Option[], colleagues: Option[]) => [
+  { name: 'supplyId', label: 'Supply', type: 'select' as const, required: true, options: supplies },
+  { name: 'witnessId', label: 'Witness (needed for a controlled drug)', type: 'select' as const, options: colleagues },
   { name: 'emergency', label: 'Emergency dose (supply is under a count discrepancy)', type: 'checkbox' as const },
   { name: 'emergencyReason', label: 'Why this is an emergency', type: 'textarea' as const },
 ];
@@ -33,6 +34,14 @@ export default async function EmarPage({ searchParams }: { searchParams?: Promis
     prnFollowUps(where: { community: { id: { equals: $c } }, status: { in: ["open", "missed"] } }, orderBy: { dueAt: asc }, take: 50) { id dueAt status administration { drugName resident { firstName lastName } } }
   }`, { c: community.id, from: since, to: horizon }).catch(() => null);
   if (!data) return <Page title="eMAR"><Empty>{NOT_FOR_ROLE('the eMAR')}</Empty></Page>;
+  const extra = await q<{ medicationSupplies: { id: string; label: string; controlled: boolean; unitLocation: { name: string } | null }[]; medicationColleagues: { id: string; name: string; role: string }[] }>(`query S($c: ID!) {
+    medicationSupplies(where: { community: { id: { equals: $c } }, status: { equals: "active" } }, orderBy: { label: asc }, take: 200) { id label controlled unitLocation { name } }
+    medicationColleagues(communityId: $c)
+  }`, { c: community.id }).catch(() => null);
+  const SUPPLY_FIELDS = supplyFields(
+    (extra?.medicationSupplies ?? []).map(m => ({ value: m.id, label: `${m.label}${m.unitLocation ? ` · ${m.unitLocation.name}` : ''}${m.controlled ? ' · controlled' : ''}` })),
+    (extra?.medicationColleagues ?? []).map(u => ({ value: u.id, label: `${u.name} · ${u.role}` })),
+  );
   const due = data.administrationSlots.filter(s => s.status === 'scheduled');
   const done = data.administrationSlots.filter(s => s.status !== 'scheduled');
   return (

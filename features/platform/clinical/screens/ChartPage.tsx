@@ -35,10 +35,14 @@ export default async function ChartPage({ params, searchParams }: { params: Prom
   const name = `${r.preferredName || r.firstName} ${r.lastName}`;
   const base = `/dashboard/platform/clinical/${id}?community=${community?.slug ?? ''}`;
   const body = await q<any>(BODY[tab], { id }).catch(() => null);
-  const can: Record<string, boolean> = (await q<any>(`query Me { authenticatedItem { ... on User { role { canChartPointOfCare canChartNursing canManageAssessments canReadSensitiveClinical } } } }`).catch(() => null))?.authenticatedItem?.role ?? {};
+  const can: Record<string, boolean> = (await q<any>(`query Me { authenticatedItem { ... on User { role { canChartPointOfCare canChartNursing canManageAssessments canReadSensitiveClinical canAdministerMeds } } } }`).catch(() => null))?.authenticatedItem?.role ?? {};
   // Behaviours are sensitive and visits are nursing records: each is read on its own so a role without one still sees the rest.
   const care = tab === 'care' ? await q<any>(`query C($id: ID!) { behaviourEpisodes(where: { resident: { id: { equals: $id } } }, orderBy: { startedAt: desc }, take: 20) { id kind severity startedAt durationMinutes intervention } }`, { id }).catch(() => null) : null;
   const visits = tab === 'care' ? await q<any>(`query V($id: ID!) { physicianVisits(where: { resident: { id: { equals: $id } } }, orderBy: { visitedAt: desc }, take: 20) { id kind physicianName visitedAt summary } }`, { id }).catch(() => null) : null;
+  // A controlled as-needed dose names its supply and a second person.
+  const second = tab === 'orders' && community && can.canAdministerMeds ? await q<any>(`query S($c: ID!) { medicationSupplies(where: { community: { id: { equals: $c } }, status: { equals: "active" } }, orderBy: { label: asc }, take: 200) { id label unitLocation { name } } medicationColleagues(communityId: $c) }`, { c: community.id }).catch(() => null) : null;
+  const supplies: { value: string; label: string }[] = (second?.medicationSupplies ?? []).map((m: any) => ({ value: m.id, label: `${m.label}${m.unitLocation ? ` · ${m.unitLocation.name}` : ''}` }));
+  const colleagues: { value: string; label: string }[] = (second?.medicationColleagues ?? []).map((u: any) => ({ value: u.id, label: `${u.name} · ${u.role}` }));
   return (
     <Page title={name} crumbs={[{ label: 'Clinical chart', href: `/dashboard/platform/clinical?community=${community?.slug ?? ''}` }]}>
       <div className="space-y-1">
@@ -146,7 +150,7 @@ export default async function ChartPage({ params, searchParams }: { params: Prom
           {body.orders.length ? body.orders.map((o: any) => (
             <Row key={o.id}>
               <div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status={o.status}>{o.summary}</Title><Meta>{label(o.kind)}{o.medication ? ` · ${o.medication.prn ? `as needed${o.medication.prnReason ? ` for ${String(o.medication.prnReason).toLowerCase()}` : ''}` : `at ${(o.medication.times ?? []).join(', ')}`}${o.medication.route ? ` · ${label(o.medication.route).toLowerCase()}` : ''}${o.medication.controlled ? ' · controlled' : ''}` : ''} · {label(o.source).toLowerCase()}{o.prescriberName ? ` · ${o.prescriberName}` : ''}{o.needsCountersign ? ' · waiting for the prescriber to countersign' : ''}{o.allergyOverride ? ` · allergy override: ${o.allergyOverride}` : ''}</Meta></div>
-              {o.status === 'active' && o.medication?.prn && body.authenticatedItem?.role?.canAdministerMeds ? <ClinicalAction op="emar.prn" input={{ detailId: o.medication.id, identityCheck: 'two_identifiers' }} fields={[{ name: 'reason', label: 'Why it is given now', required: true }]}>Give as needed</ClinicalAction> : null}
+              {o.status === 'active' && o.medication?.prn && body.authenticatedItem?.role?.canAdministerMeds ? <ClinicalAction op="emar.prn" input={{ detailId: o.medication.id, identityCheck: 'two_identifiers' }} fields={[{ name: 'reason', label: 'Why it is given now', required: true }, ...(o.medication.controlled ? [{ name: 'supplyId', label: 'Supply', type: 'select' as const, required: true, options: supplies }, { name: 'witnessId', label: 'Witness', type: 'select' as const, required: true, options: colleagues }] : [])]}>Give as needed</ClinicalAction> : null}
               {o.needsCountersign && !o.countersignedAt ? <ClinicalAction op="order.countersign" input={{ orderId: o.id }} confirm="Countersign this verbal order?">Countersign</ClinicalAction> : null}
               {o.status === 'active' ? <ClinicalAction op="order.discontinue" input={{ orderId: o.id }} fields={[{ name: 'reason', label: 'Reason', required: true }]}>Discontinue</ClinicalAction> : null}
             </Row>

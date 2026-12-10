@@ -33,6 +33,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         censusSummary(communityId: ID!, date: String): JSON
         bedBoard(communityId: ID!, unitId: ID): JSON
         residentRoster(communityId: ID!, status: String): JSON
+        medicationColleagues(communityId: ID!): JSON
         storefrontCommunity(slug: String!): JSON
         portalMe: JSON
         tourByToken(token: String!): JSON
@@ -132,6 +133,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         censusSummary: op(reads.censusSummary),
         bedBoard: op(reads.bedBoard),
         residentRoster: op(reads.residentRoster),
+        medicationColleagues: op(reads.medicationColleagues),
         storefrontCommunity: op(front.storefrontCommunityQuery),
         portalMe: op(front.portalMeQuery),
         tourByToken: op(front.tourByTokenQuery),

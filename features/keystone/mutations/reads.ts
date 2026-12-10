@@ -120,3 +120,27 @@ export async function residentRoster(_root: unknown, args: { communityId: string
     payer: stay.coverage?.[0]?.payer ?? null,
   }))
 }
+
+/**
+ * The people a nurse can name as the second person on a controlled drug (witness, incoming nurse on the shift count):
+ * colleagues assigned to this community whose role gives or witnesses medications. Names and ids only; never the caller.
+ */
+export async function medicationColleagues(_root: unknown, args: { communityId: string }, context: Ctx) {
+  const actor = await actorFor(context)
+  if (actor.kind !== 'user') throw new DomainError(Codes.NOT_AUTHORIZED, 'A person chooses a witness.')
+  requirePermission(actor, 'canAdministerMeds', 'canWitnessControlled', 'canManagePharmacy', 'canResolveCountDiscrepancy')
+  const rows = await context.prisma.$transaction(async (tx: any) => {
+    await assertCommunityAccess(tx, actor, args.communityId)
+    return tx.staffAssignment.findMany({
+      where: { communityId: args.communityId, status: 'active', NOT: { userId: actor.userId } }, take: 500,
+      select: { role: { select: { name: true, canAdministerMeds: true, canWitnessControlled: true } }, user: { select: { id: true, name: true, role: { select: { name: true, canAdministerMeds: true, canWitnessControlled: true } } } } },
+    })
+  }, { timeout: 15_000 })
+  const seen = new Map<string, { id: string; name: string; role: string }>()
+  for (const row of rows) {
+    const role = row.role ?? row.user?.role
+    if (!row.user || !role || !(role.canAdministerMeds || role.canWitnessControlled)) continue
+    seen.set(row.user.id, { id: row.user.id, name: row.user.name, role: role.name })
+  }
+  return [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : 1))
+}

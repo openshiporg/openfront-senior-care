@@ -32,13 +32,14 @@ export default async function CountsPage({ searchParams }: { searchParams?: Prom
   }`, { c: community.id }).catch(() => null);
   if (!data) return <Page title="Controlled counts"><Empty>{NOT_FOR_ROLE('controlled counts')}</Empty></Page>;
   const tz = community.timeZone;
+  const colleagues = ((await q<{ medicationColleagues: { id: string; name: string; role: string }[] }>(`query W($c: ID!) { medicationColleagues(communityId: $c) }`, { c: community.id }).catch(() => null))?.medicationColleagues ?? []).map(u => ({ value: u.id, label: `${u.name} · ${u.role}` }));
   return (
     <Page title="Controlled counts">
       <CommunityTabs communities={communities} active={community.slug} path="/dashboard/platform/counts" />
       <Section title="Start a count" aside={null}>
         <div className="flex flex-wrap gap-2 p-1">
           {data.units.map(u => (
-            <ClinicalAction key={u.id} op="count.start" input={{ unitId: u.id }} fields={[{ name: 'shift', label: 'Shift', type: 'select', required: true, options: ['day', 'evening', 'night'].map(v => ({ value: v, label: label(v) })) }, { name: 'incomingId', label: 'Incoming nurse (user id)', required: true }]}>{u.name}</ClinicalAction>
+            <ClinicalAction key={u.id} op="count.start" input={{ unitId: u.id }} fields={[{ name: 'shift', label: 'Shift', type: 'select', required: true, options: ['day', 'evening', 'night'].map(v => ({ value: v, label: label(v) })) }, { name: 'incomingId', label: 'Incoming nurse', type: 'select', required: true, options: colleagues }]}>{u.name}</ClinicalAction>
           ))}
           {!data.units.length ? <Empty>No units.</Empty> : null}
         </div>
@@ -47,7 +48,7 @@ export default async function CountsPage({ searchParams }: { searchParams?: Prom
         {data.countDiscrepancies.length ? data.countDiscrepancies.map(d => (
           <Row key={d.id}>
             <div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status="overdue">{d.supply?.label ?? 'Supply'}</Title><Meta>{d.shiftCount?.reference} · {when(d.createdAt, tz)}</Meta>{d.expected != null ? <Meta>Expected {quantity(d.expected)} · counted {quantity(d.outgoingCounted ?? '')} and {quantity(d.incomingCounted ?? '')}</Meta> : null}</div>
-            <ClinicalAction op="count.resolve" input={{ discrepancyId: d.id }} fields={[{ name: 'resolution', label: 'Resolution', type: 'select', required: true, options: ['recount_matched', 'documentation_error', 'loss_suspected', 'found'].map(v => ({ value: v, label: label(v) })) }, { name: 'note', label: 'Note', type: 'textarea', required: true }, { name: 'witnessId', label: 'Witness (user id)' }]}>Resolve</ClinicalAction>
+            <ClinicalAction op="count.resolve" input={{ discrepancyId: d.id }} fields={[{ name: 'resolution', label: 'Resolution', type: 'select', required: true, options: ['recount_matched', 'documentation_error', 'loss_suspected', 'found'].map(v => ({ value: v, label: label(v) })) }, { name: 'note', label: 'Note', type: 'textarea', required: true }, { name: 'witnessId', label: 'Witness', type: 'select', options: colleagues }]}>Resolve</ClinicalAction>
           </Row>
         )) : <Empty>No open differences.</Empty>}
       </Section>
