@@ -30,7 +30,7 @@ export default async function EmarPage({ searchParams }: { searchParams?: Promis
     administrationSlots(where: { community: { id: { equals: $c } }, scheduledFor: { gte: $from, lt: $to } }, orderBy: { scheduledFor: asc }, take: 200) {
       id drugName scheduledFor status windowBefore windowAfter resident { id firstName lastName preferredName }
     }
-    prnFollowUps(where: { community: { id: { equals: $c } }, status: { in: ["pending", "missed"] } }, orderBy: { dueAt: asc }, take: 50) { id dueAt status administration { drugName resident { firstName lastName } } }
+    prnFollowUps(where: { community: { id: { equals: $c } }, status: { in: ["open", "missed"] } }, orderBy: { dueAt: asc }, take: 50) { id dueAt status administration { drugName resident { firstName lastName } } }
   }`, { c: community.id, from: since, to: horizon }).catch(() => null);
   if (!data) return <Page title="eMAR"><Empty>{NOT_FOR_ROLE('the eMAR')}</Empty></Page>;
   const due = data.administrationSlots.filter(s => s.status === 'scheduled');

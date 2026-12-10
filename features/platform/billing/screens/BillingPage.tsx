@@ -60,7 +60,7 @@ export default async function BillingPage({ searchParams }: { searchParams?: Pro
         <div className="flex flex-wrap items-start gap-3 pt-2">
           {period?.status !== 'closed' ? (
             <>
-              <BillingAction op="billing.derive" input={{ communityId: community.id, month: focus }}>Work out charges</BillingAction>
+              <BillingAction op="billing.derive" input={{ communityId: community.id, month: focus }} says="{lines} charge lines for the month so far: {created} new, {unchanged} unchanged, {superseded} replaced. {problems} to fix before the month can close.">Work out charges</BillingAction>
               <BillingAction op="billing.close" input={{ communityId: community.id, month: focus }} confirm={`Close ${monthName(focus)}? Charges freeze and statements are issued. Later corrections post to ${monthName(nextMonthOf(focus))}.`}>Close month</BillingAction>
             </>
           ) : (

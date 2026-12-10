@@ -23,17 +23,20 @@ export type BillingField = Omit<Field, 'type'> & { type?: Field['type'] | 'money
  * One billingCommand op (mutations/billing.ts). With `fields` it opens a small form; amounts are typed in dollars and sent as
  * whole cents. The idempotency key is made once per intent and kept until the command succeeds.
  */
-export function BillingAction({ op, input = {}, children, fields, confirm, className, onDone }: {
+export function BillingAction({ op, input = {}, children, fields, confirm, className, onDone, says }: {
   op: string; input?: Record<string, unknown>; children: React.ReactNode; fields?: BillingField[]; confirm?: string; className?: string; onDone?: (data: unknown) => void;
+  /** Shown after it works; `{key}` is filled from the result (an array shows its length). */
+  says?: string;
 }) {
   const router = useRouter();
   const [pending, start] = React.useTransition();
   const [error, setError] = React.useState('');
   const [open, setOpen] = React.useState(false);
+  const [said, setSaid] = React.useState('');
   const key = React.useRef<{ key: string; body: string } | null>(null);
 
   const submit = (extra: Record<string, unknown>) => {
-    setError('');
+    setError(''); setSaid('');
     const payload = { ...input, ...extra };
     const body = JSON.stringify(payload);
     if (key.current?.body !== body) key.current = { key: newKey(op), body };
@@ -41,7 +44,12 @@ export function BillingAction({ op, input = {}, children, fields, confirm, class
     start(async () => {
       const r = await runCommand('billingCommand', { op, input: payload }, idempotencyKey);
       if (!r.ok) setError(r.error);
-      else { key.current = null; setOpen(false); onDone?.(r.data); router.refresh(); }
+      else {
+        key.current = null; setOpen(false); onDone?.(r.data);
+        const got = (r.data ?? {}) as Record<string, unknown>;
+        if (says) setSaid(says.replace(/\{(\w+)\}/g, (_, k) => { const v = got[k]; return String(Array.isArray(v) ? v.length : v ?? 0); }));
+        router.refresh();
+      }
     });
   };
 
@@ -52,6 +60,7 @@ export function BillingAction({ op, input = {}, children, fields, confirm, class
           {pending ? 'Working' : children}
         </button>
         {error ? <span role="alert" className="max-w-xs break-words text-xs text-red-600">{error}</span> : null}
+        {said && !error ? <span role="status" className="max-w-xs break-words text-xs text-muted-foreground">{said}</span> : null}
       </span>
     );
   }
