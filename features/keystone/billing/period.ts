@@ -31,6 +31,25 @@ export const problemText = (p: { code: string; count: number }) =>
           : p.code === 'medicare_unqualified' ? `${p.count} Part A day(s) without qualifying-stay evidence and a skilled certification`
             : 'a Medicaid month without a patient liability'
 
+const PROBLEM_FIX: Record<string, [string, string]> = {
+  uncovered_days: ['with days no payer covers', 'set the payer on Coverage'],
+  missing_rate: ['with days that have no published rate', 'publish the rate on Rates and notices, or load this year\'s PDPM rates'],
+  missing_assessment: ['with Part A days and no PDPM assessment', 'complete the MDS assessment'],
+  benefit_exhausted: ['past day 100 and still on Medicare Part A', 'change the payer on Coverage'],
+  medicare_unqualified: ['on Part A without a qualifying stay and a skilled certification', 'record both on Coverage'],
+  missing_liability: ['on Medicaid without a patient liability for the month', 'record it on the resident\'s page'],
+}
+
+/** The derivation problems as one short sentence per kind: how many residents, what is missing and where to fix it. */
+export function problemSummary(problems: readonly { code: string; residentId?: string; stayId?: string }[]) {
+  const by = new Map<string, Set<string>>()
+  for (const p of problems) by.set(p.code, (by.get(p.code) ?? new Set()).add(p.residentId ?? p.stayId ?? ''))
+  return [...by.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([code, who]) => {
+    const [what, fix] = PROBLEM_FIX[code] ?? ['with a billing gap', 'check the resident']
+    return `${who.size} resident${who.size === 1 ? '' : 's'} ${what} (${fix})`
+  }).join('; ')
+}
+
 export function assertMonth(month: string) {
   if (!DATE.test(month) && !/^\d{4}-\d{2}-01$/.test(month)) throw new DomainError(Codes.INVALID_INPUT, 'The month is the first day of the month, like 2026-10-01.', { field: 'month' })
 }
@@ -193,7 +212,7 @@ export async function runDerivation(uow: UnitOfWork, actor: Actor, input: { comm
   const derivation = await deriveForMonth(uow.tx, input.communityId, input.month)
   const result = await applyDerivation(uow, input.communityId, period, derivation, ['open'], 'open')
   uow.audit({ eventType: 'billing.derived', entityType: 'BillingPeriod', entityId: period.id, actorUserId: actorUserId(actor), after: { month: input.month, hash: derivation.hash, lines: derivation.lines.length, created: result.created, superseded: result.superseded, voided: result.voided, problems: derivation.problems.length } })
-  return { periodId: period.id, hash: derivation.hash, lines: derivation.lines.length, created: result.created, superseded: result.superseded, voided: result.voided, unchanged: result.unchanged, problems: derivation.problems }
+  return { periodId: period.id, hash: derivation.hash, lines: derivation.lines.length, created: result.created, superseded: result.superseded, voided: result.voided, unchanged: result.unchanged, problems: derivation.problems, toFix: derivation.problems.length ? `Before the month can close: ${problemSummary(derivation.problems)}.` : 'Nothing stands in the way of closing the month.' }
 }
 
 /** The charge hash a statement is issued against: the ids and hashes of its charges, in a fixed order. */
@@ -248,7 +267,7 @@ export async function closePeriod(uow: UnitOfWork, actor: Actor, input: { commun
 
   const derivation = await deriveForMonth(uow.tx, input.communityId, input.month)
   if (derivation.problems.length) {
-    throw new DomainError(Codes.GUARD_FAILED, `The month cannot close yet: ${derivation.problems.map(p => problemText(p)).filter((v, i, a) => a.indexOf(v) === i).join('; ')}.`, { reason: 'derivation_problems', problems: derivation.problems.map(p => ({ ...p })) })
+    throw new DomainError(Codes.GUARD_FAILED, `The month cannot close yet: ${problemSummary(derivation.problems)}.`, { reason: 'derivation_problems', problems: derivation.problems.map(p => ({ ...p })) })
   }
   await applyDerivation(uow, input.communityId, period, derivation, ['open'], 'open')
   await uow.tx.charge.updateMany({ where: { periodId: period.id, status: 'open' }, data: { status: 'posted' } })
