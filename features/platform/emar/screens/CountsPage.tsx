@@ -39,7 +39,7 @@ export default async function CountsPage({ searchParams }: { searchParams?: Prom
   const onCount = new Map(((await q<{ openShiftCounts: { id: string; outgoing: string | null; incoming: string | null; mine: string | null }[] }>(`query O($c: ID!) { openShiftCounts(communityId: $c) }`, { c: community.id }).catch(() => null))?.openShiftCounts ?? []).map(c => [c.id, c]));
   const canReceive = Boolean(me?.role?.canManagePharmacy || me?.role?.canAdministerMeds);
   const canDestroy = Boolean(me?.role?.canManagePharmacy || me?.role?.canWitnessControlled);
-  const residents = canReceive ? (await q<{ residents: { id: string; firstName: string; lastName: string }[] }>(`query R($c: ID!) { residents(where: { community: { id: { equals: $c } }, status: { equals: "active" } }, orderBy: { lastName: asc }, take: 400) { id firstName lastName } }`, { c: community.id }).catch(() => null))?.residents ?? [] : [];
+  const residents = canReceive ? (await q<{ residents: { id: string; firstName: string; lastName: string }[] }>(`query R($c: ID!) { residents(where: { community: { id: { equals: $c } }, status: { equals: "current" } }, orderBy: { lastName: asc }, take: 400) { id firstName lastName } }`, { c: community.id }).catch(() => null))?.residents ?? [] : [];
   const receiveFields = [
     { name: 'kind', label: 'Whose supply', type: 'select' as const, required: true, options: [{ value: 'resident', label: "One resident's own supply" }, { value: 'house_stock', label: 'House stock' }, { value: 'ekit', label: 'Emergency kit' }] },
     { name: 'residentId', label: 'Resident (for their own supply)', type: 'select' as const, options: residents.map(r => ({ value: r.id, label: `${r.lastName}, ${r.firstName}` })) },
