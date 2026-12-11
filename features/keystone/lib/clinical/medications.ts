@@ -209,6 +209,11 @@ export async function receiveSupply(uow: UnitOfWork, actor: Actor, input: { comm
   const kind = oneOf(input.kind, SUPPLY_KINDS, 'supply type')
   const quantity = qty(input.quantity, 'Quantity')
   if (quantity.lte(0)) invalid('Quantity must be more than zero.', 'quantity')
+  if (kind === 'resident' && !input.residentId) invalid("Choose the resident this supply belongs to.", 'residentId')
+  if (kind !== 'resident' && input.residentId) invalid('House stock and the emergency kit belong to no one resident. Leave the resident empty.', 'residentId')
+  if (input.expiresOn && !/^\d{4}-\d{2}-\d{2}$/.test(input.expiresOn)) invalid('Write the expiry date as YYYY-MM-DD.', 'expiresOn')
+  if (input.residentId) { const r = await uow.tx.resident.findUnique({ where: { id: input.residentId }, select: { communityId: true } }); if (!r || r.communityId !== input.communityId) return notFound('Resident') }
+  if (input.unitLocationId) { const u = await uow.tx.unit.findUnique({ where: { id: input.unitLocationId }, select: { communityId: true } }); if (!u || u.communityId !== input.communityId) return notFound('Unit') }
   if (input.controlled && (!input.witnessId || input.witnessId === userOf(actor))) invalid('Receiving a controlled drug needs a different person as witness.', 'witnessId')
   const supply = await uow.tx.medicationSupply.create({
     data: {

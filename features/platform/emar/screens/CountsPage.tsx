@@ -7,7 +7,7 @@ import { ClinicalAction } from '../../components/ClinicalAction';
 type Count = { id: string; reference: string; shift: string; status: string; startedAt: string; unit: { id: string; name: string } | null; outgoing: { name: string } | null; incoming: { name: string } | null };
 type Disc = { id: string; status: string; resolution: string | null; supply: { label: string } | null; shiftCount: { reference: string } | null; createdAt: string; expected?: string | null; outgoingCounted?: string | null; incomingCounted?: string | null };
 type Supply = { id: string; label: string; kind: string; balance?: string | null; unit: string; controlled: boolean; status: string; unitLocation: { id: string; name: string } | null };
-type Me = { id: string; role: { canResolveCountDiscrepancy: boolean | null; canManagePharmacy: boolean | null } | null } | null;
+type Me = { id: string; role: { canResolveCountDiscrepancy: boolean | null; canManagePharmacy: boolean | null; canAdministerMeds: boolean | null; canWitnessControlled: boolean | null } | null } | null;
 type Entry = { id: string; role: string; supply: { id: string } | null; shiftCount: { id: string } | null };
 
 const SUPPLY_FIELDS = 'id label kind unit controlled status unitLocation { id name }';
@@ -21,7 +21,7 @@ export default async function CountsPage({ searchParams }: { searchParams?: Prom
   const { community, communities } = await currentCommunity(params.community);
   if (!community) return <Page title="Controlled counts"><Empty>No community is assigned to you yet.</Empty></Page>;
   // Who is asking decides whether the balance is even requested: counting nurses never receive it (blind count, SM §9.5).
-  const me = await q<{ authenticatedItem: Me }>(`{ authenticatedItem { ... on User { id role { canResolveCountDiscrepancy canManagePharmacy } } } }`).then(r => r.authenticatedItem).catch(() => null);
+  const me = await q<{ authenticatedItem: Me }>(`{ authenticatedItem { ... on User { id role { canResolveCountDiscrepancy canManagePharmacy canAdministerMeds canWitnessControlled } } } }`).then(r => r.authenticatedItem).catch(() => null);
   const seesBalance = Boolean(me?.role?.canResolveCountDiscrepancy || me?.role?.canManagePharmacy);
   const data = await q<{ shiftCounts: (Count & { outgoing: { id: string; name: string } | null; incoming: { id: string; name: string } | null })[]; countDiscrepancies: Disc[]; medicationSupplies: Supply[]; units: { id: string; name: string }[]; shiftCountEntries: Entry[] }>(`query C($c: ID!) {
     shiftCounts(where: { community: { id: { equals: $c } } }, orderBy: { startedAt: desc }, take: 20) { id reference shift status startedAt unit { id name } outgoing { id name } incoming { id name } }
@@ -37,6 +37,21 @@ export default async function CountsPage({ searchParams }: { searchParams?: Prom
   // Both people on a count give medications; a witness can be anyone who witnesses.
   const counters = people.filter(u => u.gives).map(u => ({ value: u.id, label: `${u.name} · ${u.role}` }));
   const onCount = new Map(((await q<{ openShiftCounts: { id: string; outgoing: string | null; incoming: string | null; mine: string | null }[] }>(`query O($c: ID!) { openShiftCounts(communityId: $c) }`, { c: community.id }).catch(() => null))?.openShiftCounts ?? []).map(c => [c.id, c]));
+  const canReceive = Boolean(me?.role?.canManagePharmacy || me?.role?.canAdministerMeds);
+  const canDestroy = Boolean(me?.role?.canManagePharmacy || me?.role?.canWitnessControlled);
+  const residents = canReceive ? (await q<{ residents: { id: string; firstName: string; lastName: string }[] }>(`query R($c: ID!) { residents(where: { community: { id: { equals: $c } }, status: { equals: "active" } }, orderBy: { lastName: asc }, take: 400) { id firstName lastName } }`, { c: community.id }).catch(() => null))?.residents ?? [] : [];
+  const receiveFields = [
+    { name: 'kind', label: 'Whose supply', type: 'select' as const, required: true, options: [{ value: 'resident', label: "One resident's own supply" }, { value: 'house_stock', label: 'House stock' }, { value: 'ekit', label: 'Emergency kit' }] },
+    { name: 'residentId', label: 'Resident (for their own supply)', type: 'select' as const, options: residents.map(r => ({ value: r.id, label: `${r.lastName}, ${r.firstName}` })) },
+    { name: 'unitLocationId', label: 'Kept on', type: 'select' as const, required: true, options: data.units.map(u => ({ value: u.id, label: u.name })) },
+    { name: 'label', label: 'Drug, strength and form', required: true, placeholder: 'Oxycodone 5 mg tablet' },
+    { name: 'quantity', label: 'Quantity received', type: 'number' as const, required: true },
+    { name: 'unit', label: 'Counted in', required: true, defaultValue: 'tablet' },
+    { name: 'lot', label: 'Lot number' },
+    { name: 'expiresOn', label: 'Expires on (YYYY-MM-DD)', placeholder: '2027-06-30' },
+    { name: 'controlled', label: 'Controlled drug (needs a witness)', type: 'checkbox' as const },
+    { name: 'witnessId', label: 'Witness (controlled drugs)', type: 'select' as const, options: colleagues },
+  ];
   return (
     <Page title="Controlled counts">
       <CommunityTabs communities={communities} active={community.slug} path="/dashboard/platform/counts" />
@@ -73,9 +88,9 @@ export default async function CountsPage({ searchParams }: { searchParams?: Prom
           </Section>
         );
       })}
-      <Section title="Supply on hand">
+      <Section title="Supply on hand" aside={canReceive ? <ClinicalAction op="supply.receive" input={{ communityId: community.id }} fields={receiveFields}>Receive a delivery</ClinicalAction> : null}>
         {data.medicationSupplies.length ? data.medicationSupplies.map(s => (
-          <Row key={s.id}><div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title>{s.label}{s.controlled ? ' · controlled' : ''}</Title><Meta>{label(s.kind)} · {s.unitLocation?.name ?? 'no location'}{seesBalance && s.balance != null ? ` · ${quantity(s.balance)} ${s.unit}` : ''}</Meta></div></Row>
+          <Row key={s.id}><div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title>{s.label}{s.controlled ? ' · controlled' : ''}</Title><Meta>{label(s.kind)} · {s.unitLocation?.name ?? 'no location'}{seesBalance && s.balance != null ? ` · ${quantity(s.balance)} ${s.unit}` : ''}</Meta></div>{canDestroy ? <ClinicalAction op="supply.destroy" input={{ supplyId: s.id }} fields={[{ name: 'quantity', label: 'Quantity to destroy (blank for all of it)', type: 'number' }, { name: 'method', label: 'How it was destroyed', required: true, placeholder: 'Drug disposal pouch, discarded in pharmacy waste' }, { name: 'witnessId', label: 'Witness', type: 'select', required: true, options: colleagues }]}>Destroy</ClinicalAction> : null}</Row>
         )) : <Empty>No supply recorded.</Empty>}
       </Section>
     </Page>
