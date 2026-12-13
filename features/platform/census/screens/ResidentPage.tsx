@@ -83,7 +83,7 @@ export default async function ResidentPage({ params, searchParams }: { params: P
   const admitted = stay?.status === 'admitted';
   const canMove = Boolean(can?.canAdmitDischarge || can?.canRecordCensus);
   const reps = r.representatives.filter(rep => !rep.self && rep.status === 'active');
-  const repOptions = reps.map(rep => ({ value: rep.id, label: rep.contact ? `${rep.contact.firstName} ${rep.contact.lastName}` : rep.reference }));
+  const repOptions = reps.map(rep => ({ value: rep.id, label: rep.contact ? personName(rep.contact, rep.reference) : rep.reference }));
   const board = admitted && canMove && community ? (await q<{ bedBoard: BoardUnit[] }>(`query B($id: ID!) { bedBoard(communityId: $id) }`, { id: community.id }).catch(() => null))?.bedBoard ?? [] : [];
   const places = openPlaces(board, { bed: 'toBedId', apartment: 'toApartmentId' });
   const grants = can?.canManageRepresentatives || can?.canApprovePortalScopes ? (await q<{ portalScopeGrants: Grant[] }>(`query G($id: ID!) { portalScopeGrants(where: { resident: { id: { equals: $id } }, status: { in: ["proposed", "granted"] } }, orderBy: { scope: asc }, take: 100) { id scope status version representative { id } proposedBy { id } } }`, { id }).catch(() => null))?.portalScopeGrants ?? [] : [];
@@ -217,7 +217,7 @@ export default async function ResidentPage({ params, searchParams }: { params: P
         {r.representatives.filter(rep => !rep.self).length ? r.representatives.filter(rep => !rep.self).map(rep => (
           <Row key={rep.id}>
             <div className="min-w-0 flex-1 basis-60 space-y-0.5">
-              <Title status={rep.status === 'active' ? null : rep.status}>{rep.contact ? `${rep.contact.firstName} ${rep.contact.lastName}` : rep.reference}</Title>
+              <Title status={rep.status === 'active' ? null : rep.status}>{rep.contact ? personName(rep.contact, rep.reference) : rep.reference}</Title>
               <Meta>{rep.roles.map(label).join(', ')}{rep.contactPriority === 1 ? ' · first to call' : rep.contactPriority > 1 ? ` · call ${ordinal(rep.contactPriority)}` : ''}{rep.contact?.phone ? ` · ${rep.contact.phone}` : ''}{rep.contact?.email ? ` · ${rep.contact.email}` : ''}</Meta>
             </div>
             <div className="flex min-w-0 flex-wrap items-start gap-2">
@@ -341,7 +341,7 @@ export default async function ResidentPage({ params, searchParams }: { params: P
           <Row key={n.id}>
             <div className="min-w-0 flex-1 basis-60 space-y-0.5">
               <Title status={n.acknowledgement === 'signed' ? 'signed' : null}>{label(n.kind)}</Title>
-              <Meta>{label(n.method)} · {when(n.deliveredAt, tz)}{n.recipientRepresentative?.contact ? ` · to ${n.recipientRepresentative.contact.firstName} ${n.recipientRepresentative.contact.lastName}` : ''}{n.copyToOmbudsmanAt ? ` · ombudsman copy ${when(n.copyToOmbudsmanAt, tz, 'day')}` : ''}</Meta>
+              <Meta>{label(n.method)} · {when(n.deliveredAt, tz)}{n.recipientRepresentative?.contact?.firstName ? ` · to ${personName(n.recipientRepresentative.contact)}` : ''}{n.copyToOmbudsmanAt ? ` · ombudsman copy ${when(n.copyToOmbudsmanAt, tz, 'day')}` : ''}</Meta>
             </div>
           </Row>
         )) : <Empty>No notices recorded.</Empty>}

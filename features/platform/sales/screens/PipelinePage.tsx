@@ -130,7 +130,7 @@ export default async function PipelinePage({ searchParams }: { searchParams?: Pr
         {tours.length ? tours.map(t => (
           <Row key={t.id}>
             <div className="min-w-0 flex-1 basis-60 space-y-0.5">
-              <Title status={t.status}>{t.lead?.primaryContact ? `${t.lead.primaryContact.firstName} ${t.lead.primaryContact.lastName}` : t.lead?.reference ?? 'Guest'}</Title>
+              <Title status={t.status}>{t.lead?.primaryContact ? personName(t.lead.primaryContact, t.lead.reference ?? 'Guest') : t.lead?.reference ?? 'Guest'}</Title>
               <Meta>{when(t.slot?.startsAt, tz)} · {label(t.kind).toLowerCase()} tour</Meta>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -143,7 +143,7 @@ export default async function PipelinePage({ searchParams }: { searchParams?: Pr
       <Tabs active={stage.key} items={STAGES.map(s => ({ key: s.key, label: s.label, href: `${base}&stage=${s.key}`, count: s.statuses.reduce((n, st) => n + (byStatus.get(st) ?? 0), 0) }))} />
       <Section title={`${stage.label} leads`}>
         {data.leads.length ? data.leads.map(l => {
-          const contact = l.primaryContact ? `${l.primaryContact.firstName} ${l.primaryContact.lastName}` : l.reference;
+          const contact = l.primaryContact ? personName(l.primaryContact, l.reference) : l.reference;
           const prospect = l.prospects[0];
           const tour = l.tours[0];
           return (
@@ -151,7 +151,7 @@ export default async function PipelinePage({ searchParams }: { searchParams?: Pr
               <div className="min-w-0 flex-1 basis-60 space-y-0.5">
                 <Title status={l.status}>{contact}</Title>
                 <Meta>
-                  {prospect && `${prospect.firstName} ${prospect.lastName}` !== contact ? `For ${prospect.firstName} ${prospect.lastName} · ` : ''}
+                  {prospect && prospect.firstName && personName(prospect) !== contact ? `For ${personName(prospect)} · ` : ''}
                   {prospect?.desiredSetting ? `${label(prospect.desiredSetting)} · ` : ''}
                   {l.referralSource ? `${l.referralSource.name} · ` : ''}
                   {l.status === 'lost' && l.lostReason ? `${label(l.lostReason)} · ` : ''}
