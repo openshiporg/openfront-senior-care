@@ -29,7 +29,7 @@ export async function runMdsSeed(db: Db, options: { now?: Date; idempotencyPrefi
   const prefix = options.idempotencyPrefix ?? 'seed-mds-v1'
   const created = { templates: 0, rates: 0, residents: 0, assessments: 0 }
   const coordinator = seedActor(MDS_COORDINATOR)
-  const ref = await command(db, { name: 'setup.load_mds_reference', actor: coordinator, idempotencyKey: `${prefix}:reference:${PDPM_RELEASES.map(r => r.code).join('+')}`, params: {}, now }, async uow => {
+  const ref = await command(db, { name: 'setup.load_mds_reference', actor: coordinator, idempotencyKey: `${prefix}:reference:${PDPM_RELEASES.map(r => r.code).join('_')}`, params: {}, now }, async uow => {
     const loaded = await loadMdsReference(uow, coordinator)
     const community = await uow.tx.community.findUnique({ where: { id: COMMUNITY.id }, select: { identifiers: true } })
     const ids = (community?.identifiers ?? {}) as Record<string, string>
