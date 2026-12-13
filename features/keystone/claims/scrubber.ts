@@ -64,7 +64,7 @@ export function scrub(input: ScrubInput): { ok: boolean; issues: ScrubIssue[] } 
   if (!/^[0-9A-Z]{10}$/.test(input.taxonomy)) err('taxonomy_missing', 'The community taxonomy code (10 characters, e.g. 314000000X for a skilled nursing facility) is not set.', 'taxonomy')
   if (!/^\d{6}$/.test(input.ccn)) err('ccn_invalid', 'The CMS Certification Number must be 6 digits.', 'ccn')
   else if (!['5', '6', '7', '0'].includes(input.ccn.slice(2, 3))) warn('ccn_range', 'A skilled nursing facility CCN normally has 5, 6, 7 or 0 as its third digit.', 'ccn')
-  if (!input.mbi) err('mbi_missing', 'The resident has no Medicare Beneficiary Identifier on file.', 'mbi')
+  if (!input.mbi) err('mbi_missing', 'The resident has no Medicare Beneficiary Identifier on file. Add it on Billing > Coverage with "Member number".', 'mbi')
   else if (!validMbi(input.mbi)) err('mbi_invalid', 'The Medicare Beneficiary Identifier is not in the MBI format.', 'mbi')
 
   if (!/^\d{4}$/.test(input.typeOfBill) || !SNF_TOB.test(input.typeOfBill)) err('tob_invalid', `Type of bill ${input.typeOfBill || '(blank)'} is not a skilled nursing facility inpatient bill (021x).`, 'typeOfBill')

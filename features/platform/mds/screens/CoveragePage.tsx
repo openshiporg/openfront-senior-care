@@ -97,6 +97,7 @@ export default async function CoveragePage({ searchParams }: { searchParams?: Pr
                 ) : null}
                 {current && ['medicare_a', 'medicare_advantage'].includes(current.payer?.kind ?? '') ? (
                   <>
+                    <BillingAction op="coverage.member_reference" input={{ coverageId: current.id }} fields={[{ name: 'memberReference', label: current.payer?.kind === 'medicare_a' ? 'Medicare number (MBI)' : 'Member number', required: true, placeholder: current.payer?.kind === 'medicare_a' ? '1EG4-TE5-MK73' : undefined }]}>Member number</BillingAction>
                     <BillingAction op="coverage.last_covered_day" input={{ coverageId: current.id }} fields={[{ name: 'lastCoveredDay', label: 'Last covered day', type: 'date', required: true }, { name: 'reason', label: 'Why' }]}>Last covered day</BillingAction>
                     <BillingAction op="coverage.notice" input={{ coverageId: current.id }} fields={[
                       { name: 'kind', label: 'Notice', type: 'select', required: true, options: [{ value: 'nomnc', label: label('nomnc') }, { value: 'snfabn', label: label('snfabn') }] },

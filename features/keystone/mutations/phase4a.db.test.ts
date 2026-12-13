@@ -118,6 +118,10 @@ describe.skipIf(!hasTestDatabase)('MDS, PDPM and Medicare Part A (database)', ()
     const cls = await prisma.pdpmClassification.findFirstOrThrow({ where: { status: 'current' }, include: { stay: { include: { coverage: true } } } })
     const stayId = cls.stayId!
     const cov = cls.stay!.coverage[0]
+    // The Medicare number is entered on the coverage, checked against the MBI format and stored without dashes.
+    await expect(bc(office, 'coverage.member_reference', { coverageId: cov.id, memberReference: '1EG4-TE5-MK7S' })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+    await bc(office, 'coverage.member_reference', { coverageId: cov.id, memberReference: '1eg4-te5-mk73' })
+    expect((await prisma.coveragePeriod.findUniqueOrThrow({ where: { id: cov.id } })).memberReference).toBe('1EG4TE5MK73')
     const lcd = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)
     const next = new Date(Date.now() + 6 * 86_400_000).toISOString().slice(0, 10)
     // The change is refused until the notice is in time.

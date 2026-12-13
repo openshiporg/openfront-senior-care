@@ -8,6 +8,7 @@ import type { Tx } from '../lib/db'
 import type { UnitOfWork } from '../lib/unitOfWork'
 import { benefitDays, stretchDates } from '../billing/medicare'
 import { counterSummary, noticeState, qualifyingStay } from './medicare'
+import { validMbi } from '../claims/scrubber'
 
 /**
  * Medicare Part A depth and the other coverages (STATE-MACHINES §5.5): payer changes, the qualifying-stay evidence, the
@@ -120,6 +121,18 @@ export async function recordPriorDays(uow: UnitOfWork, actor: Actor, input: { re
   const row = await uow.tx.priorSnfDaysObservation.create({ data: { residentId: resident.id, communityId: resident.communityId, source, daysUsed: days, asOf: day(dateIn(input.asOf, 'asOf')), spellStart: input.spellStart ? day(dateIn(input.spellStart, 'spellStart')) : null, note: textIn(input.note, 'note', false), recordedById: actorUserId(actor) } })
   auditCreate(uow, actor, 'PriorSnfDaysObservation', row.id, 'coverage.prior_days_recorded', { source, daysUsed: days })
   return { observationId: row.id }
+}
+
+/** Records or corrects the member number on a coverage (the Medicare MBI for Part A; checked against the MBI format). Claims read it. */
+export async function setMemberReference(uow: UnitOfWork, actor: Actor, input: { coverageId: string; memberReference: unknown }) {
+  const cov = await lockCoverage(uow.tx, input.coverageId)
+  if (!['active', 'ending', 'pending', 'retro_approved'].includes(cov.status)) guard('This coverage has ended. Change the member number on the current coverage.', 'not_active')
+  const raw = textIn(input.memberReference, 'memberReference')
+  const value = cov.payer?.kind === 'medicare_a' ? raw.replace(/[-\s]/g, '').toUpperCase() : raw
+  if (value.length > 40) fail('The member number is too long.', 'memberReference')
+  if (cov.payer?.kind === 'medicare_a' && !validMbi(value)) fail('That is not a Medicare Beneficiary Identifier: 11 characters like 1EG4-TE5-MK73, from the red-white-and-blue Medicare card.', 'memberReference')
+  await casUpdate(uow, { model: 'CoveragePeriod', id: cov.id, version: cov.version, from: [cov.status], to: cov.status, actor, eventType: 'coverage.member_reference_set', data: { memberReference: value }, audit: { changed: true } })
+  return { coverageId: cov.id }
 }
 
 /** Sets the last covered day (skilled need ends, benefit runs out, or an MA plan's last covered day). The notice clock starts. */
