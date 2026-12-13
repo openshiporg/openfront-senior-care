@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { q, currentCommunity } from '../../lib/server';
-import { label, when, quantity } from '../../lib/format';
+import { label, when, quantity, personName } from '../../lib/format';
 
 const VITAL_NAME: Record<string, string> = { systolic_bp: 'Blood pressure, upper', diastolic_bp: 'Blood pressure, lower', spo2: 'Oxygen saturation' };
 /** A reading as a nurse reads it: temperature and weight are stored metric and shown both ways. */
@@ -43,7 +43,7 @@ export default async function ChartPage({ params, searchParams }: { params: Prom
   if (!head) return <Page title="Clinical chart"><Empty>{NOT_FOR_ROLE('the clinical chart')}</Empty></Page>;
   const r = head.resident;
   if (!r) notFound();
-  const name = `${r.preferredName || r.firstName} ${r.lastName}`;
+  const name = personName(r, r.reference ?? 'Resident');
   const base = `/dashboard/platform/clinical/${id}?community=${community?.slug ?? ''}`;
   const body = await q<any>(BODY[tab], { id }).catch(() => null);
   const can: Record<string, boolean> = (await q<any>(`query Me { authenticatedItem { ... on User { role { canChartPointOfCare canChartNursing canManageAssessments canReadSensitiveClinical canAdministerMeds } } } }`).catch(() => null))?.authenticatedItem?.role ?? {};

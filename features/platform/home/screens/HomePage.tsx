@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { q, currentCommunity } from '../../lib/server';
-import { label, when } from '../../lib/format';
+import { label, when, personName } from '../../lib/format';
 import { ActionButton } from '../../components/ActionButton';
 import { Page, Section, Row, Empty, Meta, Title, CommunityTabs } from '../../components/ui';
 
@@ -12,7 +12,7 @@ const SETTINGS = ['nursing_facility', 'assisted_living', 'memory_care', 'indepen
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
 /** The obligation as a phrase for a row: "Signed admission agreement on file" (no trailing period). */
 const obligationText = (c: { obligation?: { description: string } | null; obligationCode: string }) => (c.obligation?.description || label(c.obligationCode.toLowerCase())).replace(/\.\s*$/, '');
-const nameOf = (r: { firstName: string; preferredName: string; lastName: string }) => `${r.preferredName || r.firstName} ${r.lastName}`;
+const nameOf = (r: { firstName: string | null; preferredName: string | null; lastName: string | null }) => personName(r);
 
 /** The administrator's morning view: tonight's census by level of care, what's due, and what changed. */
 export default async function HomePage({ searchParams }: { searchParams?: Promise<{ community?: string }> }) {

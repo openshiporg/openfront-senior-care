@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { q, currentCommunity } from '../../lib/server';
-import { label, when } from '../../lib/format';
+import { label, when, personName } from '../../lib/format';
 import { Page, Section, Row, Empty, Meta, Title, CommunityTabs, Tabs } from '../../components/ui';
 
 type Event = {
@@ -67,7 +67,7 @@ export default async function CensusEventsPage({ searchParams }: { searchParams?
       {stayId ? <p className="text-sm text-muted-foreground">One stay only. <Link className="underline underline-offset-4" href={`/dashboard/platform/census/events?community=${community.slug}`}>Show every stay</Link></p> : null}
       <Section title={before ? `Before ${when(before, tz)}` : 'Most recent'}>
         {censusEvents.length ? censusEvents.map(e => {
-          const who = e.stay?.resident ? `${e.stay.resident.preferredName || e.stay.resident.firstName} ${e.stay.resident.lastName}` : e.stay?.reference ?? 'Stay';
+          const who = e.stay?.resident ? personName(e.stay.resident, e.stay.reference ?? 'Stay') : e.stay?.reference ?? 'Stay';
           const late = new Date(e.recordedAt).getTime() - new Date(e.effectiveAt).getTime() > 6 * 3_600_000;
           return (
             <Row key={e.id}>

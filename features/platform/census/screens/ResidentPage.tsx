@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { q, currentCommunity } from '../../lib/server';
-import { label, when } from '../../lib/format';
+import { label, when, personName } from '../../lib/format';
 import { Page, Section, Row, Empty, Meta, Title, Stat } from '../../components/ui';
 import { BillingAction } from '../../components/BillingAction';
 import { money } from '../../lib/format';
@@ -72,7 +72,7 @@ export default async function ResidentPage({ params, searchParams }: { params: P
   }`, { id });
   const r = data.resident;
   if (!r) notFound();
-  const name = `${r.preferredName || r.firstName} ${r.lastName}`;
+  const name = personName(r, r.reference ?? 'Resident');
   const stay = r.stays[0];
   const place = stay?.currentBed?.label ?? (stay?.currentApartment ? `Apt ${stay.currentApartment.number}` : stay?.heldBed ? `${stay.heldBed.label} (held)` : '—');
   const primary = stay?.coverage.find(c => c.rank === 'primary' && !c.endDate);
@@ -98,7 +98,7 @@ export default async function ResidentPage({ params, searchParams }: { params: P
   return (
     <Page title={name} crumbs={[{ label: 'Census', href: `/dashboard/platform/census?community=${slug}` }, { label: 'Residents', href: `/dashboard/platform/census/residents?community=${slug}` }]}>
       <div className="space-y-1">
-        <Title status={stay ? (stay.status === 'admitted' ? stay.presence : stay.status) : r.status}>{r.firstName}{r.preferredName && r.preferredName !== r.firstName ? ` “${r.preferredName}”` : ''} {r.lastName}</Title>
+        <Title status={stay ? (stay.status === 'admitted' ? stay.presence : stay.status) : r.status}>{r.firstName ? <>{r.firstName}{r.preferredName && r.preferredName !== r.firstName ? ` “${r.preferredName}”` : ''} {r.lastName}</> : name}</Title>
         <Meta>{r.reference}{r.dateOfBirth ? ` · born ${when(r.dateOfBirth, tz, 'date')} (${age(r.dateOfBirth)})` : ''}{r.sex ? ` · ${label(r.sex)}` : ''}{r.primaryLanguage ? ` · ${r.primaryLanguage}${r.interpreterNeeded ? ', interpreter needed' : ''}` : ''}{r.veteran ? ' · veteran' : ''}</Meta>
       </div>
       {stay ? (

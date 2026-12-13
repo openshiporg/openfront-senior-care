@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { q, currentCommunity } from '../../lib/server';
-import { label, when } from '../../lib/format';
+import { label, when, personName } from '../../lib/format';
 import { Page, Section, Row, Empty, Meta, Title, CommunityTabs, Tabs } from '../../components/ui';
 
 type Clock = {
@@ -41,7 +41,7 @@ export default async function CompliancePage({ searchParams }: { searchParams?: 
       <Tabs active={view.key} items={VIEWS.map(v => ({ key: v.key, label: v.label, href: `${base}&view=${v.key}`, count: v.key === 'attention' ? data.overdue + data.open : undefined }))} />
       <Section title={view.key === 'attention' ? `${data.overdue} overdue · ${data.open} open` : view.label}>
         {clocks.length ? clocks.map(c => {
-          const who = c.resident ? `${c.resident.preferredName || c.resident.firstName} ${c.resident.lastName}` : null;
+          const who = c.resident ? personName(c.resident) : null;
           return (
             <Row key={c.id}>
               <div className="min-w-0 flex-1 basis-60 space-y-0.5">

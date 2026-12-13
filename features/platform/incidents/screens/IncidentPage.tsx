@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { q, currentCommunity } from '../../lib/server';
-import { label, when } from '../../lib/format';
+import { label, when, personName } from '../../lib/format';
 import { NOT_FOR_ROLE } from '../../lib/clinical';
 import { Page, Section, Row, Empty, Meta, Title } from '../../components/ui';
 import { ClinicalAction } from '../../components/ClinicalAction';
@@ -30,7 +30,7 @@ export default async function IncidentPage({ params, searchParams }: { params: P
   return (
     <Page title={i.reference} crumbs={[{ label: 'Incidents', href: `/dashboard/platform/incidents?community=${slug}` }]}>
       <div className="space-y-1">
-        <Title status={i.status}>{label(i.kind)}{i.resident ? ` · ${i.resident.firstName} ${i.resident.lastName}` : ''}</Title>
+        <Title status={i.status}>{label(i.kind)}{i.resident ? ` · ${personName(i.resident)}` : ''}</Title>
         <Meta>{when(i.occurredAt, tz)}{i.reportableDecision ? ` · ${label(i.reportableDecision)}` : ''}</Meta>
         <p className="whitespace-pre-wrap break-words text-sm">{i.description}</p>
       </div>

@@ -69,3 +69,8 @@ export function when(iso: string | null | undefined, tz = 'America/New_York', st
 }
 
 export { label } from '@/lib/labels'
+
+/** A person's display name. A role without the demographics tier gets the record but null name fields: show the fallback, never "null null". */
+export function personName(p: { firstName?: string | null; preferredName?: string | null; lastName?: string | null } | null | undefined, fallback = 'A resident') {
+  return p ? [p.preferredName || p.firstName, p.lastName].filter(Boolean).join(' ') || fallback : fallback
+}

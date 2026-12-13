@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { q, currentCommunity } from '../../lib/server';
-import { label, when } from '../../lib/format';
+import { label, when, personName } from '../../lib/format';
 import { INCIDENT_TYPES, NOT_FOR_ROLE } from '../../lib/clinical';
 import { Page, Section, Row, Empty, Meta, Title, CommunityTabs } from '../../components/ui';
 import { ClinicalAction } from '../../components/ClinicalAction';
@@ -21,7 +21,7 @@ export default async function IncidentsPage({ searchParams }: { searchParams?: P
       <Section title={`${data.incidents.length} incidents`} aside={<ClinicalAction op="incident.report" input={{ communityId: community.id }} fields={[{ name: 'kind', label: 'Type', type: 'select', options: INCIDENT_TYPES, required: true }, { name: 'description', label: 'Description', type: 'textarea', required: true }]}>Report</ClinicalAction>}>
         {data.incidents.length ? data.incidents.map(i => (
           <Row key={i.id} href={`/dashboard/platform/incidents/${i.id}?community=${community.slug}`}>
-            <div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status={i.status}>{i.reference} · {label(i.kind)}</Title><Meta>{i.resident ? `${i.resident.firstName} ${i.resident.lastName} · ` : ''}{when(i.occurredAt, tz)}{i.reportableDecision ? ` · ${label(i.reportableDecision)}` : ''}</Meta></div>
+            <div className="min-w-0 flex-1 basis-60 space-y-0.5"><Title status={i.status}>{i.reference} · {label(i.kind)}</Title><Meta>{i.resident ? `${personName(i.resident)} · ` : ''}{when(i.occurredAt, tz)}{i.reportableDecision ? ` · ${label(i.reportableDecision)}` : ''}</Meta></div>
           </Row>
         )) : <Empty>No incidents.</Empty>}
       </Section>

@@ -1,5 +1,5 @@
 import { q, currentCommunity } from '../../lib/server';
-import { label, when } from '../../lib/format';
+import { label, when, personName } from '../../lib/format';
 import { Page, Section, Row, Empty, Meta, Title, CommunityTabs, Tabs, Count } from '../../components/ui';
 import Link from 'next/link';
 import { ActionButton } from '../../components/ActionButton';
@@ -104,7 +104,7 @@ export default async function PipelinePage({ searchParams }: { searchParams?: Pr
           return (
             <Row key={r.id}>
               <div className="min-w-0 flex-1 basis-60 space-y-0.5">
-                <Title status={overdue ? 'overdue' : r.status} statusText={overdue ? 'Response overdue' : undefined}>{r.prospect ? `${r.prospect.firstName} ${r.prospect.lastName}` : r.reference}</Title>
+                <Title status={overdue ? 'overdue' : r.status} statusText={overdue ? 'Response overdue' : undefined}>{r.prospect ? personName(r.prospect, r.reference) : r.reference}</Title>
                 <Meta>{r.source?.name ?? 'Direct'} · received {when(r.receivedAt, tz)}{r.expectedPayer ? ` · ${label(r.expectedPayer)}` : ''}{r.responseDueAt && r.status !== 'accepted' ? ` · answer by ${when(r.responseDueAt, tz)}` : ''}</Meta>
               </div>
               <div className="flex flex-wrap gap-2">
