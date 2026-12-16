@@ -1,5 +1,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs')
-const {stripTypeScriptTypes:strip}=require('node:module')
+const ts = require('typescript')
+function strip(source) {
+  const { outputText, diagnostics } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+    reportDiagnostics: true,
+  })
+  assert.deepEqual(diagnostics, [])
+  return outputText
+}
 function read(f){return fs.readFileSync('features/'+f,'utf8')}
 function part(f,start,end){const s=read('keystone/lib/'+f+'.ts'),a=s.indexOf(start),b=end?s.indexOf(end,a+1):s.length;assert(a>=0&&b>a,f);return s.slice(a,b)}
 const source=[read('keystone/lib/errors.ts'),part('db','export async function advisoryLock'),part('canonical','export function canonicalize'),part('idempotency','export const IDEMPOTENCY_KEY'),part('sales','const SETTING_VALUES','/** Staff: record an inquiry'),part('sales','const TOUR_HOLD_MINUTES','/** Public: the tour behind')].join('\n').replace(/^export /gm,'')
