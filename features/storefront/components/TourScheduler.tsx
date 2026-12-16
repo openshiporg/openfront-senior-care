@@ -26,8 +26,8 @@ function holdClock(value: string | null | undefined, timeZone: string) {
  * The tour scheduler: in person or by video, an open time, a name and a phone number. It books through
  * `requestTour`, which holds the time and puts the request in front of the sales team.
  */
-export function TourScheduler({ slug, slots, phone, tel, bookingEnabled, timeZone, limit, full = false, heading = 'h2' }: {
-  slug: string; slots: SchedulerSlot[]; phone: string; tel: string; bookingEnabled: boolean; timeZone: string
+export function TourScheduler({ requestId, slug, slots, phone, tel, bookingEnabled, timeZone, limit, full = false, heading = 'h2' }: {
+  requestId: string; slug: string; slots: SchedulerSlot[]; phone: string; tel: string; bookingEnabled: boolean; timeZone: string
   /** Show only the next few times (the home page); the rest are one tap away. */
   limit?: number
   /** The tour page also takes an email address and a note. */
@@ -103,6 +103,7 @@ export function TourScheduler({ slug, slots, phone, tel, bookingEnabled, timeZon
     <form className="sf-sched" action={formAction} onSubmit={() => setRequested(visible.find(slot => slot.id === selected)?.label ?? '')}>
       <LeafTwig className="sf-sched-leaf" />
       {head}
+      <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="community" value={slug} />
       <input type="hidden" name="kind" value={kind} />
       <div className="sf-seg" role="radiogroup" aria-label="How would you like to tour?">

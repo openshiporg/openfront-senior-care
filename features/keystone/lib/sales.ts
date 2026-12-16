@@ -1,6 +1,8 @@
 import { auditCreate, casUpdate, lockRow } from './cas'
 import { actorUserId, type Actor } from './actor'
 import { advisoryLock } from './db'
+import { claimReceipt, writeReceipt } from './idempotency'
+import { payloadHash } from './canonical'
 import { DomainError, Codes } from './errors'
 import { nextReference, publicCode } from './sequence'
 import { createPublicToken, hashPublicToken, publicTokenMatches, verifyPublicToken } from './publicToken'
@@ -159,9 +161,23 @@ async function slotHasRoom(uow: UnitOfWork, slotId: string) {
 }
 
 /** Public: request a tour for a slot. Returns the public code and a manage token (shown once). */
-export async function requestTour(uow: UnitOfWork, input: { communitySlug: string; slotId: string; kind: 'in_person' | 'virtual'; contactName: string; contactEmail: string; contactPhone?: string | null; notes?: string | null; consentToContact: boolean }) {
+export async function requestTour(uow: UnitOfWork, input: { requestId?: string; communitySlug: string; slotId: string; kind: 'in_person' | 'virtual'; contactName: string; contactEmail: string; contactPhone?: string | null; notes?: string | null; consentToContact: boolean }) {
   const community = await publishedCommunity(uow, input.communitySlug)
   if (!community.storefront?.tourBookingEnabled) throw new DomainError(Codes.GUARD_FAILED, 'Tours are booked by phone at this community.')
+  // One receipt per rendered form. Never persist guest contact data or a bearer link in it.
+  if (input.requestId !== undefined && (typeof input.requestId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(input.requestId))) {
+    throw new DomainError(Codes.INVALID_INPUT, 'Reload the tour page and try again.')
+  }
+  const receipt = input.requestId ? {
+    key: `tour:${payloadHash(input.requestId.toLowerCase())}`, command: 'sales.request_tour', principalKey: 'guest',
+    params: { communityId: community.id, slotId: input.slotId, kind: input.kind },
+  } : null
+  if (receipt) {
+    const prior = await claimReceipt(uow.tx, receipt)
+    if (prior.replay) {
+      throw new DomainError(Codes.GUARD_FAILED, 'This form was already submitted. Changes were not saved. Call the community to confirm the request.')
+    }
+  }
   const slot = await slotHasRoom(uow, input.slotId)
   if (slot.communityId !== community.id) throw new DomainError(Codes.NOT_FOUND, 'Tour time not found.')
   if (input.kind !== 'in_person' && input.kind !== 'virtual') throw new DomainError(Codes.INVALID_INPUT, 'Choose in person or virtual.', { field: 'kind' })
@@ -172,6 +188,7 @@ export async function requestTour(uow: UnitOfWork, input: { communitySlug: strin
   const tour = await uow.tx.tour.create({ data: { publicCode: code, communityId: community.id, slotId: slot.id, leadId: inquiry?.leadId ?? null, kind: input.kind, status: 'requested', holdExpiresAt: new Date(uow.now.getTime() + TOUR_HOLD_MINUTES * 60_000), notes: clean(input.notes, 2000) } })
   const token = createPublicToken('tour-manage', tour.id, slot.startsAt.getTime() + 86_400_000)
   await uow.tx.tour.update({ where: { id: tour.id }, data: { guestTokenHash: hashPublicToken(token) } })
+  if (receipt) await writeReceipt(uow.tx, { ...receipt, response: { publicCode: code }, now: uow.now })
   uow.audit({ eventType: 'tour.requested', entityType: 'Tour', entityId: tour.id, actorUserId: null, after: { publicCode: code, slotId: slot.id } })
   const zone = (await uow.tx.community.findUnique({ where: { id: community.id }, select: { timeZone: true } }))?.timeZone ?? 'America/New_York'
   return { publicCode: code, manageToken: token, holdExpiresAt: tour.holdExpiresAt, status: 'requested', lapsed: false, holdMinutes: TOUR_HOLD_MINUTES, message: tourMessage({ status: 'requested', lapsed: false, holdExpiresAt: tour.holdExpiresAt, startsAt: slot.startsAt, zone }) }

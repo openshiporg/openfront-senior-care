@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import Image from 'next/image'
 import Link from 'next/link'
 import type { Metadata } from 'next'
@@ -67,7 +68,7 @@ export function HomeScreen({ site }: { site: Site }) {
           <Image src="/storefront/courtyard.jpg" alt="A family laughing together on a courtyard bench under autumn maples" fill preload sizes="100vw" />
         </div>
         <div className="sf-hero-panel">
-          <TourScheduler slug={community.slug} slots={schedulerSlots(site.tourSlots, community.timeZone)} phone={community.phone} tel={tel} bookingEnabled={site.site.tourBookingEnabled} timeZone={community.timeZone} limit={3} />
+          <TourScheduler requestId={randomUUID()} slug={community.slug} slots={schedulerSlots(site.tourSlots, community.timeZone)} phone={community.phone} tel={tel} bookingEnabled={site.site.tourBookingEnabled} timeZone={community.timeZone} limit={3} />
         </div>
       </section>
 
@@ -368,7 +369,7 @@ export function TourScreen({ site }: { site: Site }) {
     <section className="sf-band sf-band-first">
       <div className="sf-wrap sf-split">
         <div className="sf-split-main">
-          <TourScheduler slug={community.slug} slots={schedulerSlots(site.tourSlots, community.timeZone)} phone={community.phone} tel={telHref(community.phone)} bookingEnabled={site.site.tourBookingEnabled} timeZone={community.timeZone} full heading="h1" />
+          <TourScheduler requestId={randomUUID()} slug={community.slug} slots={schedulerSlots(site.tourSlots, community.timeZone)} phone={community.phone} tel={telHref(community.phone)} bookingEnabled={site.site.tourBookingEnabled} timeZone={community.timeZone} full heading="h1" />
         </div>
         <div className="sf-split-side">
           <Whereabouts site={site} />

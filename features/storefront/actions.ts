@@ -32,7 +32,7 @@ export async function requestTourAction(_: ActionState<TourBooked>, form: FormDa
   if (!SLUG.test(communitySlug)) return { ok: false, error: TRY_AGAIN }
   if (!slotId) return { ok: false, error: 'Choose a tour time.' }
   const input = {
-    communitySlug, slotId, kind,
+    communitySlug, slotId, kind, requestId: field(form, 'requestId', 80) || undefined,
     contactName: field(form, 'name', 120), contactPhone: field(form, 'phone', 40), contactEmail: field(form, 'email', 200),
     notes: field(form, 'notes', 2000), consentToContact: form.get('consent') === 'on',
   }
